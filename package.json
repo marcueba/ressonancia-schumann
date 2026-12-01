@@ -5,7 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs && node scripts/copy-bgs-archive.cjs && node scripts/prerender.cjs",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs && node scripts/copy-bgs-archive.cjs && npm run build:card && node scripts/prerender.cjs",
+    "build:card": "node scripts/card/build.mjs",
+    "card:collect": "node scripts/card/coletar.mjs",
+    "card:generate": "node scripts/card/gerar.mjs",
     "start": "node dist/server.cjs",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",

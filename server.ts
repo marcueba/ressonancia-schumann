@@ -8,6 +8,7 @@ import * as dotenv from 'dotenv';
 import { tomskProvider } from "./server/providers/SchumannProviders";
 import { noaaProvider } from "./server/providers/NoaaProvider";
 import { installStaticPages } from "./server/services/static-pages";
+import { installCardPages } from "./server/services/card-pages";
 import { sendHealth } from './server/services/healthz.mjs';
 import { getERIState } from "./server/services/eri";
 import { createHistoryHandler } from "./server/services/history";
@@ -240,6 +241,8 @@ async function startServer() {
   });
 
   app.get("/sitemap.xml", createSitemapHandler());
+
+  installCardPages(app, path.join(process.cwd(), 'dist', 'card-archive'));
 
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
