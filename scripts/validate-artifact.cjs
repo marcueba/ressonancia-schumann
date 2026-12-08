@@ -7,7 +7,7 @@ const { request } = require('node:http');
 const { spawn } = require('node:child_process');
 const puppeteer = require('puppeteer-core');
 const root = path.join(__dirname, '..');
-const evidence = path.join(root, 'validation-evidence');
+const evidence = process.env.VALIDATION_EVIDENCE_DIR ?? path.join(root, 'validation-evidence');
 const publicRoot = path.join(root, 'dist', 'public');
 const port = 19003;
 const base = `http://127.0.0.1:${port}`;
@@ -63,7 +63,8 @@ async function checkPublicArtifact() {
     ...manifest.images.map(image => '/bgs-archive/' + image.file),
     '/card-archive/latest.json', '/cartao/latest.json', '/scripts/card/gerar.mjs',
     `/card-archive/${cardId}/card.png`, `${cardPath}/manifest.json`, `${cardPath}/%6danifest.json`,
-    `${cardPath}/index.html`, `${cardPath}/.env`, '/cartao/000000000000000000000000'];
+    `${cardPath}/index.html`, `${cardPath}/.env`, `${cardPath}/tomsk.jpg`, `${cardPath}/north-channel1.jpg`,
+    `${cardPath}/east-channel2.jpg`, `/cartao/previa-local-${cardId}/card.png`, '/cartao/000000000000000000000000'];
   for (const method of ['GET', 'HEAD']) {
     for (const route of privatePaths) {
       const response = await readArtifact(route, method);
@@ -124,7 +125,12 @@ async function checkCardRoutes() {
       const html = page.body.toString('utf8');
       assert.ok(html.includes(`property="og:image" content="https://ressonanciaschumann.com${cardPath}/og.png"`));
       assert.ok(html.includes(`href="${cardPath}/card.png?download=1"`));
-      assert.doesNotMatch(html, /Pico de amplitude|Em validação|dados simulados|sos70\.ru\/provider\.php/i);
+      if (cardManifest.spectrograms) {
+        assert.match(html, /Tomsk · SOS-70[\s\S]*Uso autorizado com atribuição/);
+        assert.match(html, /British Geological Survey © UKRI 2026 · Uso não comercial/);
+        assert.match(html, /NOAA\/SWPC/);
+      }
+      assert.doesNotMatch(html, /Pico de amplitude|Em validação|dados simulados|sos70\.ru\/provider\.php|data:image|PRÉVIA LOCAL/i);
     } else {
       assert.equal(page.body.length, 0);
     }
@@ -167,6 +173,14 @@ async function checkCardBrowser(page, width) {
     };
   });
   assert.deepEqual(layout, { heading: 'RESSONÂNCIA SCHUMANN', horizontalOverflow: false, titleOverflow: false, imageCount: 1 });
+  const sizes = await page.evaluate(async path => {
+    const poster = document.querySelector('img.preview');
+    const og = new Image();
+    og.src = `${path}/og.png`;
+    await Promise.all([poster.decode(), og.decode()]);
+    return [[poster.naturalWidth, poster.naturalHeight], [og.naturalWidth, og.naturalHeight]];
+  }, cardPath);
+  assert.deepEqual(sizes, [[1080, 1350], [1200, 630]]);
   await page.click('#copy-link');
   await page.waitForFunction(() => /copiado|barra do navegador/.test(document.getElementById('copy-status')?.textContent));
   await page.screenshot({ path: path.join(evidence, `cartao-${width}.png`), fullPage: true });
@@ -324,7 +338,7 @@ async function checkOverviewBgsLinks(page) {
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve => {
-      if (server.exitCode !== null) return resolve();
+      if (server.exitCode !== null || server.signalCode !== null) return resolve();
       server.once('exit', resolve);
       server.kill();
     });

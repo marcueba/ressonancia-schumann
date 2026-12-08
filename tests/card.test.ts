@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { dimensions, resolveData, sha256, validatePng } from '../scripts/card/dados.mjs';
+import { assertPublicEdition, loadSpectrograms, verifiedJpeg } from '../scripts/card/spectrograms.mjs';
 import { renderCard, renderPage } from '../scripts/card/template.mjs';
 
 const archive = new URL('../server/assets/cards/', import.meta.url);
@@ -80,4 +81,64 @@ test('validação do cartão rejeita PNG truncado ou de dimensões erradas', () 
   const poster = readFileSync(new URL('card.png', edition));
   assert.throws(() => validatePng(poster.subarray(0, 23), 1080, 1350));
   assert.throws(() => validatePng(poster, 1200, 630));
+});
+
+test('prévia BGS usa os dois JPEGs originais, data inscrita e crédito, com Tomsk como referência', async () => {
+  const spectrograms = await loadSpectrograms(undefined);
+  assert.equal(spectrograms.tomsk, null);
+  assert.deepEqual(spectrograms.bgs.map(image => image.channel), ['north', 'east']);
+  for (const image of spectrograms.bgs) {
+    const original = readFileSync(new URL(`../server/assets/bgs/${image.file}`, import.meta.url));
+    assert.deepEqual(Buffer.from(image.src.split(',')[1], 'base64'), original);
+    assert.equal(sha256(original), image.sha256);
+  }
+  const html = renderCard({ data: manifest.data, generatedAt, css: '', spectrograms, localPreview: true });
+  assert.match(html, /PRÉVIA LOCAL · NÃO REDISTRIBUIR/);
+  assert.match(html, /Tomsk · SOS-70[\s\S]*BGS · Norte[\s\S]*BGS · Leste/);
+  assert.equal([...html.matchAll(/<time datetime="2026-11-14">14\/11\/2026<\/time>/g)].length, 2);
+  assert.match(html, /British Geological Survey © UKRI 2026 · Uso não comercial/);
+  assert.equal([...html.matchAll(/<img src=/g)].length, 2);
+});
+
+test('JPEG divergente e imagem incompleta são rejeitados na prévia', () => {
+  const bgs = readFileSync(new URL('../server/assets/bgs/north-channel1.jpg', import.meta.url));
+  const truncated = bgs.subarray(0, -4);
+  assert.throws(() => verifiedJpeg(truncated, sha256(bgs)), /divergente/);
+  assert.throws(() => verifiedJpeg(truncated, sha256(truncated)), /inválido ou truncado/);
+});
+
+test('arquivo público rejeita manifestos de avaliação mesmo se renomeados', () => {
+  assert.doesNotThrow(() => assertPublicEdition(manifest));
+  assert.throws(() => assertPublicEdition({ ...manifest, localPreview: true }), /avaliação local/);
+  assert.throws(() => assertPublicEdition({ ...manifest, spectrograms: { tomsk: {} } }), /Proveniência ou atribuição/);
+});
+
+test('edição ilustrada verifica os três originais e os PNGs com o crédito e os períodos na página', () => {
+  const latest = JSON.parse(readFileSync(new URL('latest.json', archive), 'utf8')).id;
+  assert.notEqual(latest, id);
+  const release = new URL(`${latest}/`, archive);
+  const snapshot = JSON.parse(readFileSync(new URL('manifest.json', release), 'utf8'));
+  assertPublicEdition(snapshot);
+  assert.equal(snapshot.spectrograms.tomsk.observedAt, null);
+  for (const [variant, [width, height, name]] of Object.entries(dimensions)) {
+    const bytes = readFileSync(new URL(name, release));
+    validatePng(bytes, width, height);
+    assert.equal(snapshot.assets[variant].sha256, sha256(bytes));
+  }
+  const page = renderPage(snapshot);
+  assert.match(page, /Tomsk · SOS-70[\s\S]*Uso autorizado com atribuição[\s\S]*22 a 24\/11\/2026/);
+  assert.match(page, /14\/11\/2026[\s\S]*British Geological Survey © UKRI 2026 · Uso não comercial/);
+  assert.match(page, /NOAA\/SWPC/);
+  assert.match(page, /og:image:alt[^>]*espectrogramas SOS-70 e BGS/);
+  assert.equal([...page.matchAll(/<img\b/g)].length, 1);
+  assert.doesNotMatch(page, /data:image|PRÉVIA LOCAL|Pico de Amplitude ELF/i);
+
+  const changed = structuredClone(snapshot);
+  changed.spectrograms.tomsk.observedAt = generatedAt;
+  assert.throws(() => assertPublicEdition(changed), /Proveniência ou atribuição/);
+  const missing = structuredClone(snapshot);
+  missing.renderChecks.og.images.pop();
+  assert.throws(() => assertPublicEdition(missing));
+  delete missing.spectrograms;
+  assert.throws(() => assertPublicEdition(missing), /sem proveniência dos espectrogramas/);
 });

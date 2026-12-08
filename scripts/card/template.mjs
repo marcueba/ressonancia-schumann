@@ -42,7 +42,29 @@ function renderTomskReference() {
   </section>`;
 }
 
-export function renderCard({ data, generatedAt, css, format = 'vertical' }) {
+function renderSpectrograms({ bgs, tomsk }) {
+  const dateLabel = entry => entry.observedPeriod.date.split('-').reverse().join('/');
+  const channels = bgs.map(entry => {
+    const label = entry.channel === 'north' ? 'Norte' : 'Leste';
+    return `<figure class="bgs-channel">
+      <figcaption><strong>BGS · ${label}</strong> <time datetime="${html(entry.observedPeriod.date)}">${html(dateLabel(entry))}</time></figcaption>
+      <img src="${html(entry.src)}" data-original="${html(entry.sha256)}" alt="Espectrograma BGS ${label} de ${html(dateLabel(entry))}">
+    </figure>`;
+  }).join('');
+  return `<section class="spectrograms" aria-label="Espectrogramas de referência">
+    ${tomsk ? `<figure class="tomsk">
+      <figcaption><strong>${html(tomsk.credit)}</strong><span>Eixo: ${html(tomsk.axisLabel)} · Imagem antiga · Horário não confirmado</span></figcaption>
+      <img src="${html(tomsk.src)}" data-original="${html(tomsk.sha256)}" alt="Espectrograma SOS-70, eixo de ${html(tomsk.axisLabel)}. Horário observacional não confirmado.">
+    </figure>` : renderTomskReference()}
+    <section class="bgs" aria-label="Cópias arquivadas de Eskdalemuir">
+      <div class="bgs-grid">${channels}</div>
+      <p class="bgs-credit">Arquivo · ${html(bgs[0].credit)} · Uso não comercial</p>
+    </section>
+  </section>`;
+}
+
+/** @param {{ data: any, generatedAt: string, css: string, format?: string, spectrograms?: { bgs: any[], tomsk: any }, localPreview?: boolean }} options */
+export function renderCard({ data, generatedAt, css, format = 'vertical', spectrograms, localPreview = false }) {
   const { solar, geomagnetica } = data;
   const view = [
     { id: 'solar', heading: 'Atividade solar', data: solar,
@@ -51,23 +73,29 @@ export function renderCard({ data, generatedAt, css, format = 'vertical' }) {
     { id: 'geomagnetica', heading: 'Atividade geomagnética', data: geomagnetica, product: 'Índice Kp · NOAA',
       value: geomagnetica.value?.toLocaleString('pt-BR', { maximumFractionDigits: 2 }), context: geomagnetica.classification },
   ];
+  const editionLabel = localPreview ? 'PRÉVIA LOCAL · NÃO REDISTRIBUIR' : spectrograms?.tomsk ? 'SOS-70 · USO AUTORIZADO' : '';
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${heading} · ${subtitle}</title><style>${css}</style></head>
-  <body><main class="poster" data-format="${format}">
+  <body><main class="poster" data-format="${format}"${spectrograms ? ` data-spectrograms data-tomsk="${spectrograms.tomsk ? 'image' : 'reference'}"` : ''}>
     <header class="masthead"><h1><span>RESSONÂNCIA</span> <span>SCHUMANN</span></h1><p class="subtitle">${subtitle}</p>
-      <p class="generated">Gerado em ${html(displayTime(generatedAt))}</p></header>
+      <p class="generated">Gerado em ${html(displayTime(generatedAt))}${editionLabel ? `<strong class="edition-label">${editionLabel}</strong>` : ''}</p></header>
+    ${spectrograms ? renderSpectrograms(spectrograms) : ''}
     <div class="metrics">${view.map(metric).join('')}</div>
-    ${renderTomskReference()}
+    ${spectrograms ? '' : renderTomskReference()}
     <footer><strong>${domain}</strong><p>Dados solares e geomagnéticos · NOAA/SWPC</p></footer>
   </main></body></html>`;
 }
 
 export function renderPage(snapshot) {
-  const { id, generatedAt, data } = snapshot;
+  const { id, generatedAt, data, spectrograms } = snapshot;
   const canonical = `https://${domain}/cartao/${id}`;
   const ogImage = `${canonical}/og.png`;
   const title = `${heading} · ${subtitle} · ${displayTime(generatedAt)}`;
-  const description = 'Observações solares e geomagnéticas da NOAA com seus horários e link para a fonte oficial de Tomsk.';
-  const imageAlt = 'Cartão Ressonância Schumann com indicadores da NOAA e referência para o espectrograma do SOS-70.';
+  const description = spectrograms
+    ? 'Espectrogramas de Tomsk (SOS-70) e Eskdalemuir (BGS Norte e Leste), com dados solares e geomagnéticos da NOAA.'
+    : 'Observações solares e geomagnéticas da NOAA com seus horários e link para a fonte oficial de Tomsk.';
+  const imageAlt = spectrograms
+    ? 'Cartão Ressonância Schumann com espectrogramas SOS-70 e BGS e indicadores solares e geomagnéticos NOAA.'
+    : 'Cartão Ressonância Schumann com indicadores da NOAA e referência para o espectrograma do SOS-70.';
   const imagePath = `/cartao/${id}/card.png`;
   const summarize = sensor => sensor.observedAt ? displayTime(sensor.observedAt) : 'Horário indisponível';
   return `<!doctype html>
@@ -96,6 +124,9 @@ small{display:block;color:#afc6d4;overflow-wrap:anywhere} details{margin-top:18p
 <button type="button" id="copy-link">Copiar link do cartão</button><span role="status" id="copy-status"></span></div>
 <p><a href="${html(tomskSource)}" rel="noreferrer">Ver o espectrograma na fonte oficial SOS-70</a></p>
 <img class="preview" src="${imagePath}" width="1080" height="1350" alt="${html(imageAlt)}">
+${spectrograms ? `<p><strong>${html(spectrograms.tomsk.credit)}</strong> · Uso autorizado com atribuição. Eixo de ${html(spectrograms.tomsk.axisLabel)} · imagem antiga, horário observacional sem confirmação.<br>
+<strong>BGS Norte e Leste</strong> · Arquivo de <time datetime="${html(spectrograms.bgs[0].observedDate)}">${html(spectrograms.bgs[0].observedDate.split('-').reverse().join('/'))}</time> · ${html(spectrograms.bgs[0].credit)} · Uso não comercial.<br>
+<strong>NOAA/SWPC</strong> · Dados solares e geomagnéticos.</p>` : ''}
 <details><summary>Horários e arquivos do cartão</summary>
 <p>Raios X GOES · ${html(summarize(data.solar))} · ${html(status[data.solar.availability])}<br>
 Kp NOAA · ${html(summarize(data.geomagnetica))} · ${html(status[data.geomagnetica.availability])}</p>

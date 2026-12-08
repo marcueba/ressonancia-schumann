@@ -3,6 +3,7 @@ import { copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promi
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { domain, dimensions, sha256, validatePng } from './dados.mjs';
+import { assertPublicEdition } from './spectrograms.mjs';
 import { renderPage } from './template.mjs';
 
 const source = fileURLToPath(new URL('../../server/assets/cards/', import.meta.url));
@@ -16,6 +17,7 @@ for (const { name: id } of editions) {
   assert.match(id, /^[0-9a-f]{24}$/);
   const edition = join(source, id);
   const snapshot = JSON.parse(await readFile(join(edition, 'manifest.json'), 'utf8'));
+  assertPublicEdition(snapshot);
   assert.equal(snapshot.id, id);
   assert.equal(snapshot.canonical, `https://${domain}/cartao/${id}`);
   const destination = join(output, id);

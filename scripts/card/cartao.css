@@ -100,3 +100,89 @@ footer p { font-size: 20px; color: var(--muted); margin: 5px 0 0; }
 [data-format="og"] footer { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-top: 8px; }
 [data-format="og"] footer strong { font-size: 22px; }
 [data-format="og"] footer p { font-size: 16px; margin: 0; }
+
+/* Composição com espectrogramas nos dois formatos. */
+.poster[data-spectrograms] { padding: 40px 44px 32px; gap: 14px; }
+[data-spectrograms] .masthead { padding-bottom: 10px; }
+[data-spectrograms] .masthead h1 { font-size: 64px; line-height: 1.05; letter-spacing: .005em; }
+[data-spectrograms] .masthead h1 span { display: inline; }
+[data-spectrograms] .subtitle { font-size: 31px; margin: 3px 0 8px; }
+[data-spectrograms] .generated { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 20px; }
+.edition-label { font-size: 17px; letter-spacing: .055em; color: #ffd69a; }
+.spectrograms, .bgs, .bgs-grid { display: grid; min-height: 0; min-width: 0; }
+.spectrograms, .bgs { grid-template-rows: auto minmax(0, 1fr); gap: 10px; }
+.bgs { grid-template-rows: minmax(0, 1fr) auto; gap: 6px; }
+.bgs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.spectrograms figure { min-width: 0; min-height: 0; margin: 0; }
+.spectrograms figcaption { display: flex; align-items: baseline; gap: 12px; font-size: 21px; color: var(--muted); padding-bottom: 5px; }
+.spectrograms figcaption strong { color: var(--text); font-size: 25px; }
+.spectrograms img { display: block; width: 100%; object-fit: contain; }
+.bgs-channel { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.bgs-channel img { min-height: 0; height: 100%; object-position: top center; }
+.bgs-channel figcaption { justify-content: center; }
+.bgs-credit { color: var(--muted); text-align: center; margin: 0; font-size: 19px; }
+[data-spectrograms] .station { padding: 9px 16px; }
+[data-spectrograms] .station h2, [data-spectrograms] .station-link { font-size: 24px; }
+[data-spectrograms] .station p { font-size: 20px; }
+[data-spectrograms] .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; gap: 12px; }
+[data-spectrograms] .metric { padding: 11px 14px; }
+[data-spectrograms] .metric h2 { font-size: 26px; }
+[data-spectrograms] .product { font-size: 19px; }
+[data-spectrograms] .reading { margin-top: 3px; gap: 10px; }
+[data-spectrograms] .value { font-size: 57px; }
+[data-spectrograms] .metric[data-state="unavailable"] .value { font-size: 36px; }
+[data-spectrograms] .context, [data-spectrograms] .observation, [data-spectrograms] .state { font-size: 17px; }
+[data-spectrograms] .observation time { font-size: 20px; }
+[data-spectrograms] .detail { font-size: 15px; }
+[data-spectrograms] .timing { padding-left: 10px; }
+[data-spectrograms] footer { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-top: 9px; }
+[data-spectrograms] footer strong { font-size: 28px; }
+[data-spectrograms] footer p { font-size: 18px; margin: 0; }
+
+.poster[data-format="vertical"][data-tomsk="reference"] { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+[data-format="vertical"][data-tomsk="reference"] .spectrograms,
+[data-format="vertical"][data-tomsk="reference"] .bgs,
+[data-format="vertical"][data-tomsk="reference"] .bgs-channel { grid-template-rows: auto auto; }
+[data-format="vertical"][data-tomsk="reference"] .bgs-channel img { height: auto; }
+[data-format="vertical"][data-tomsk="reference"] .metrics {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+[data-format="vertical"][data-tomsk="reference"] .metric { padding-inline: 24px; }
+[data-format="vertical"][data-tomsk="reference"] .metric h2 { font-size: 30px; }
+[data-format="vertical"][data-tomsk="reference"] .value { font-size: 72px; }
+[data-format="vertical"][data-tomsk="reference"] .context,
+[data-format="vertical"][data-tomsk="reference"] .observation,
+[data-format="vertical"][data-tomsk="reference"] .state { font-size: 21px; }
+[data-format="vertical"][data-tomsk="reference"] .observation time { font-size: 25px; }
+
+.poster[data-format="og"][data-spectrograms] {
+  padding: 21px 30px;
+  gap: 8px 16px;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+[data-format="og"][data-spectrograms] .masthead, [data-format="og"][data-spectrograms] footer { grid-column: 1 / -1; }
+[data-format="og"][data-spectrograms] .masthead { padding-bottom: 5px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; }
+[data-format="og"][data-spectrograms] .masthead h1 { font-size: 39px; grid-column: 1 / -1; }
+[data-format="og"][data-spectrograms] .subtitle { font-size: 22px; margin: 1px 0 4px; }
+[data-format="og"][data-spectrograms] .generated { font-size: 15px; gap: 18px; }
+[data-format="og"][data-spectrograms] .edition-label { font-size: 14px; }
+[data-format="og"] .spectrograms { gap: 6px; }
+[data-format="og"] .spectrograms figcaption { font-size: 14px; gap: 8px; padding-bottom: 3px; }
+[data-format="og"] .spectrograms figcaption strong { font-size: 19px; }
+[data-format="og"] .tomsk img { width: min(100%, 620px); margin-inline: auto; }
+[data-format="og"] .bgs-grid { width: min(100%, 520px); justify-self: center; }
+[data-format="og"][data-tomsk="reference"] .bgs-grid { width: min(100%, 680px); }
+[data-format="og"] .bgs-credit { font-size: 14px; }
+[data-format="og"][data-spectrograms] .metrics { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 10px; }
+[data-format="og"][data-spectrograms] .reading { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 8px; }
+[data-format="og"][data-spectrograms] .metric h2 { font-size: 25px; }
+[data-format="og"][data-spectrograms] .timing { padding-left: 8px; }
+[data-format="og"][data-spectrograms] .observation time { font-size: 18px; }
+[data-format="og"][data-spectrograms] .observation { margin-bottom: 3px; }
+[data-format="og"][data-spectrograms] .value { font-size: 49px; }
+[data-format="og"][data-spectrograms] .context, [data-format="og"][data-spectrograms] .state { font-size: 16px; }
+[data-format="og"][data-spectrograms] footer { padding-top: 5px; }
+[data-format="og"][data-spectrograms] footer strong { font-size: 22px; }
+[data-format="og"][data-spectrograms] footer p { font-size: 15px; }
