@@ -7,7 +7,7 @@ const { request } = require('node:http');
 const { spawn } = require('node:child_process');
 const puppeteer = require('puppeteer-core');
 const root = path.join(__dirname, '..');
-const evidence = path.join(root, 'validation-evidence');
+const evidence = process.env.VALIDATION_EVIDENCE_DIR ?? path.join(root, 'validation-evidence');
 const publicRoot = path.join(root, 'dist', 'public');
 const port = 19003;
 const base = `http://127.0.0.1:${port}`;
@@ -20,6 +20,9 @@ const routes = ['/', '/indice', '/artigos', '/artigos/o-que-e-ressonancia-schuma
 const publicFiles = ['favicon.svg', 'og-article-1.jpg', 'og-article-2.jpg', 'og-article-3.jpg',
   'og-image.jpg', 'og-image.png', 'og-image.svg', 'robots.txt', 'site.webmanifest', 'sitemap.xml'];
 const manifest = require('../server/assets/bgs/manifest.json');
+const { id: cardId } = require('../server/assets/cards/latest.json');
+const cardPath = `/cartao/${cardId}`;
+const cardManifest = JSON.parse(fs.readFileSync(path.join(root, 'server/assets/cards', cardId, 'manifest.json'), 'utf8'));
 
 // node:http preserves the path passed to the loopback server verbatim.
 function readArtifact(pathname, method = 'GET', headers = {}) {
@@ -57,7 +60,11 @@ async function checkPublicArtifact() {
     '/assets/server.cjs.map', '/.env', '/.env.example', '/package.json', '/bun.lock',
     '/vite.config.ts', '/server.ts', '/scripts/prerender.cjs', '/scripts/monitoramento/monitor.mjs',
     '/server/services/healthz.mjs', '/bgs-archive/manifest.json',
-    ...manifest.images.map(image => '/bgs-archive/' + image.file)];
+    ...manifest.images.map(image => '/bgs-archive/' + image.file),
+    '/card-archive/latest.json', '/cartao/latest.json', '/scripts/card/gerar.mjs',
+    `/card-archive/${cardId}/card.png`, `${cardPath}/manifest.json`, `${cardPath}/%6danifest.json`,
+    `${cardPath}/index.html`, `${cardPath}/.env`, `${cardPath}/tomsk.jpg`, `${cardPath}/north-channel1.jpg`,
+    `${cardPath}/east-channel2.jpg`, `/cartao/previa-local-${cardId}/card.png`, '/cartao/000000000000000000000000'];
   for (const method of ['GET', 'HEAD']) {
     for (const route of privatePaths) {
       const response = await readArtifact(route, method);
@@ -100,6 +107,83 @@ async function checkPublicArtifact() {
     const bundledFile = /^assets[/\\][A-Za-z0-9_-]+\.(?:js|css)$/.test(file);
     assert.ok(entry.isFile() && (approvedFiles.has(file) || bundledFile), `Unexpected file in public artifact: ${file}`);
   }
+}
+
+async function checkCardRoutes() {
+  for (const method of ['GET', 'HEAD']) {
+    const alias = await readArtifact('/cartao', method);
+    assert.equal(alias.status, 302);
+    assert.equal(alias.headers.location, cardPath);
+    assert.equal(alias.headers['cache-control'], 'no-store');
+
+    const page = await readArtifact(cardPath, method);
+    assert.equal(page.status, 200);
+    assert.equal(page.headers['cache-control'], 'no-store');
+    assert.match(page.headers['content-type'], /^text\/html\b/);
+    assert.match(page.headers['content-security-policy'], /script-src 'self';/);
+    if (method === 'GET') {
+      const html = page.body.toString('utf8');
+      assert.ok(html.includes(`property="og:image" content="https://ressonanciaschumann.com${cardPath}/og.png"`));
+      assert.ok(html.includes(`href="${cardPath}/card.png?download=1"`));
+      if (cardManifest.spectrograms) {
+        assert.match(html, /Tomsk · SOS-70[\s\S]*Uso autorizado com atribuição/);
+        assert.match(html, /British Geological Survey © UKRI 2026 · Uso não comercial/);
+        assert.match(html, /NOAA\/SWPC/);
+      }
+      assert.doesNotMatch(html, /Pico de amplitude|Em validação|dados simulados|sos70\.ru\/provider\.php|data:image|PRÉVIA LOCAL/i);
+    } else {
+      assert.equal(page.body.length, 0);
+    }
+    for (const [variant, file, width, height] of [['vertical', 'card.png', 1080, 1350], ['og', 'og.png', 1200, 630]]) {
+      const response = await readArtifact(`${cardPath}/${file}`, method);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers['content-type'], 'image/png');
+      assert.equal(response.headers['x-content-type-options'], 'nosniff');
+      assert.equal(response.headers['cache-control'], 'public, max-age=31536000, immutable');
+      if (method === 'GET') {
+        assert.equal(response.body.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+        assert.equal(response.body.readUInt32BE(16), width);
+        assert.equal(response.body.readUInt32BE(20), height);
+        assert.equal(createHash('sha256').update(response.body).digest('hex'), cardManifest.assets[variant].sha256);
+      } else {
+        assert.equal(response.body.length, 0);
+      }
+    }
+  }
+  const download = await readArtifact(`${cardPath}/card.png?download=1`);
+  assert.equal(download.status, 200);
+  assert.equal(download.headers['cache-control'], 'no-store');
+  assert.equal(download.headers['content-disposition'], `attachment; filename="schumann-${cardId}.png"`);
+  assert.equal(createHash('sha256').update(download.body).digest('hex'), cardManifest.assets.vertical.sha256);
+  console.log('Cartão e Open Graph validados: alias, HTTPS, GET/HEAD, PNGs, cache, CSP e download.');
+}
+
+async function checkCardBrowser(page, width) {
+  await page.goto(base + '/cartao', { waitUntil: 'networkidle2' });
+  assert.equal(page.url(), base + cardPath);
+  await page.waitForFunction(() => document.querySelector('img.preview')?.naturalWidth === 1080);
+  await page.waitForFunction(() => document.getElementById('copy-link')?.textContent === 'Copiar link da prévia');
+  const layout = await page.evaluate(() => {
+    const heading = document.querySelector('h1');
+    return {
+      heading: heading?.textContent,
+      horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth,
+      titleOverflow: heading.scrollWidth > heading.clientWidth,
+      imageCount: document.images.length,
+    };
+  });
+  assert.deepEqual(layout, { heading: 'RESSONÂNCIA SCHUMANN', horizontalOverflow: false, titleOverflow: false, imageCount: 1 });
+  const sizes = await page.evaluate(async path => {
+    const poster = document.querySelector('img.preview');
+    const og = new Image();
+    og.src = `${path}/og.png`;
+    await Promise.all([poster.decode(), og.decode()]);
+    return [[poster.naturalWidth, poster.naturalHeight], [og.naturalWidth, og.naturalHeight]];
+  }, cardPath);
+  assert.deepEqual(sizes, [[1080, 1350], [1200, 630]]);
+  await page.click('#copy-link');
+  await page.waitForFunction(() => /copiado|barra do navegador/.test(document.getElementById('copy-status')?.textContent));
+  await page.screenshot({ path: path.join(evidence, `cartao-${width}.png`), fullPage: true });
 }
 
 async function checkBgsArchive() {
@@ -180,6 +264,7 @@ async function checkOverviewBgsLinks(page) {
     });
     await checkHealthEndpoint();
     await checkPublicArtifact();
+    await checkCardRoutes();
     await checkBgsArchive();
     const eri = await fetch(base + '/api/eri');
     assert.equal(eri.status, 200);
@@ -244,6 +329,8 @@ async function checkOverviewBgsLinks(page) {
           await page.screenshot({ path: path.join(evidence, `${route.slice(1)}-${width}.png`) });
         }
       }
+      await checkCardBrowser(page, width);
+      assert.deepEqual(errors, []);
       await page.close();
     }
     assert.equal(unexpectedReads, false, 'Artifact server attempted to fetch an external dependency');
@@ -251,7 +338,7 @@ async function checkOverviewBgsLinks(page) {
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve => {
-      if (server.exitCode !== null) return resolve();
+      if (server.exitCode !== null || server.signalCode !== null) return resolve();
       server.once('exit', resolve);
       server.kill();
     });

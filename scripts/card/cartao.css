@@ -1,0 +1,188 @@
+:root {
+  font-family: "Avenir Next", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: #f2f8fb;
+  color-scheme: dark;
+  font-variant-numeric: tabular-nums;
+  --navy: #08131f;
+  --text: #f2f8fb;
+  --muted: #acc3d2;
+  --cyan: #7bd9cf;
+  --line: #34505f;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.poster {
+  width: 1080px;
+  height: 1350px;
+  padding: 66px 68px 64px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  gap: 24px;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 96% 2%, #183741 0, transparent 49%),
+    linear-gradient(150deg, #111e2f 0%, var(--navy) 64%, #0b1d29 100%);
+}
+.masthead { padding-bottom: 21px; border-bottom: 1px solid var(--line); }
+.masthead h1 { margin: 0; font-size: 82px; letter-spacing: .016em; font-weight: 750; line-height: .91; }
+.masthead h1 span { display: block; }
+.subtitle { font-size: 39px; color: var(--cyan); font-weight: 500; margin: 9px 0 12px; }
+.generated { color: var(--muted); font-size: 24px; letter-spacing: .025em; margin: 0; }
+
+.metrics { display: grid; grid-template-rows: repeat(2,minmax(0,1fr)); gap: 18px; min-height: 0; }
+.metric {
+  min-width: 0;
+  display: grid;
+  align-content: center;
+  padding: 24px 30px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(145deg, #162f3b 0%, #0e222f 69%);
+}
+.metric h2 { margin: 0 0 2px; font-size: 36px; font-weight: 700; }
+.product { color: var(--muted); font-size: 25px; margin: 0; }
+.reading { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 26px; align-items: center; margin-top: 11px; }
+.value { color: var(--cyan); font-size: 104px; font-weight: 650; line-height: 1.06; margin: 0 0 4px; }
+.metric[data-state="stale"] .value { color: var(--text); }
+.metric[data-state="unavailable"] .value { font-size: 62px; color: var(--muted); }
+.context { margin: 0; font-size: 27px; color: var(--text); font-weight: 550; }
+.timing { min-width: 0; border-left: 1px solid var(--line); padding-left: 25px; }
+.observation { margin: 0 0 6px; color: var(--muted); font-size: 23px; }
+.observation time { display: block; color: var(--text); font-size: 28px; font-weight: 600; }
+.state { margin: 0; font-size: 23px; color: var(--cyan); }
+.state.warning { color: #ffd69a; }
+.detail { margin: 2px 0 0; color: var(--muted); font-size: 20px; }
+
+.station {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: #0f2330;
+  padding: 19px 25px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+}
+.station h2 { margin: 0 0 4px; font-size: 29px; font-weight: 650; }
+.station p { color: var(--muted); font-size: 23px; margin: 0; }
+.station .station-link { color: var(--cyan); font-size: 28px; font-weight: 650; text-decoration: none; }
+footer { border-top: 1px solid var(--line); padding-top: 14px; }
+footer strong { color: var(--cyan); font-size: 34px; font-weight: 700; line-height: 1.1; }
+footer p { font-size: 20px; color: var(--muted); margin: 5px 0 0; }
+
+.poster[data-format="og"] {
+  width: 1200px;
+  height: 630px;
+  padding: 30px 54px;
+  gap: 15px;
+}
+[data-format="og"] .masthead { padding-bottom: 9px; }
+[data-format="og"] .masthead h1 { font-size: 65px; line-height: 1.05; }
+[data-format="og"] .masthead h1 span { display: inline; }
+[data-format="og"] .subtitle { font-size: 25px; margin: 5px 0; }
+[data-format="og"] .generated { font-size: 16px; }
+[data-format="og"] .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: minmax(0,1fr); gap: 18px; }
+[data-format="og"] .metric { padding: 14px 19px; }
+[data-format="og"] .metric h2 { font-size: 28px; }
+[data-format="og"] .product { font-size: 19px; }
+[data-format="og"] .reading { gap: 15px; margin-top: 8px; }
+[data-format="og"] .value { font-size: 66px; }
+[data-format="og"] .metric[data-state="unavailable"] .value { font-size: 42px; }
+[data-format="og"] .context { font-size: 19px; }
+[data-format="og"] .timing { padding-left: 15px; }
+[data-format="og"] .observation, [data-format="og"] .state { font-size: 18px; }
+[data-format="og"] .observation time { font-size: 19px; }
+[data-format="og"] .detail { font-size: 16px; }
+[data-format="og"] .station { padding: 9px 17px; }
+[data-format="og"] .station h2 { font-size: 21px; margin-bottom: 1px; }
+[data-format="og"] .station p { font-size: 16px; }
+[data-format="og"] .station .station-link { font-size: 22px; }
+[data-format="og"] footer { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-top: 8px; }
+[data-format="og"] footer strong { font-size: 22px; }
+[data-format="og"] footer p { font-size: 16px; margin: 0; }
+
+/* Composição com espectrogramas nos dois formatos. */
+.poster[data-spectrograms] { padding: 40px 44px 32px; gap: 14px; }
+[data-spectrograms] .masthead { padding-bottom: 10px; }
+[data-spectrograms] .masthead h1 { font-size: 64px; line-height: 1.05; letter-spacing: .005em; }
+[data-spectrograms] .masthead h1 span { display: inline; }
+[data-spectrograms] .subtitle { font-size: 31px; margin: 3px 0 8px; }
+[data-spectrograms] .generated { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 20px; }
+.edition-label { font-size: 17px; letter-spacing: .055em; color: #ffd69a; }
+.spectrograms, .bgs, .bgs-grid { display: grid; min-height: 0; min-width: 0; }
+.spectrograms, .bgs { grid-template-rows: auto minmax(0, 1fr); gap: 10px; }
+.bgs { grid-template-rows: minmax(0, 1fr) auto; gap: 6px; }
+.bgs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.spectrograms figure { min-width: 0; min-height: 0; margin: 0; }
+.spectrograms figcaption { display: flex; align-items: baseline; gap: 12px; font-size: 21px; color: var(--muted); padding-bottom: 5px; }
+.spectrograms figcaption strong { color: var(--text); font-size: 25px; }
+.spectrograms img { display: block; width: 100%; object-fit: contain; }
+.bgs-channel { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.bgs-channel img { min-height: 0; height: 100%; object-position: top center; }
+.bgs-channel figcaption { justify-content: center; }
+.bgs-credit { color: var(--muted); text-align: center; margin: 0; font-size: 19px; }
+[data-spectrograms] .station { padding: 9px 16px; }
+[data-spectrograms] .station h2, [data-spectrograms] .station-link { font-size: 24px; }
+[data-spectrograms] .station p { font-size: 20px; }
+[data-spectrograms] .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; gap: 12px; }
+[data-spectrograms] .metric { padding: 11px 14px; }
+[data-spectrograms] .metric h2 { font-size: 26px; }
+[data-spectrograms] .product { font-size: 19px; }
+[data-spectrograms] .reading { margin-top: 3px; gap: 10px; }
+[data-spectrograms] .value { font-size: 57px; }
+[data-spectrograms] .metric[data-state="unavailable"] .value { font-size: 36px; }
+[data-spectrograms] .context, [data-spectrograms] .observation, [data-spectrograms] .state { font-size: 17px; }
+[data-spectrograms] .observation time { font-size: 20px; }
+[data-spectrograms] .detail { font-size: 15px; }
+[data-spectrograms] .timing { padding-left: 10px; }
+[data-spectrograms] footer { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-top: 9px; }
+[data-spectrograms] footer strong { font-size: 28px; }
+[data-spectrograms] footer p { font-size: 18px; margin: 0; }
+
+.poster[data-format="vertical"][data-tomsk="reference"] { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+[data-format="vertical"][data-tomsk="reference"] .spectrograms,
+[data-format="vertical"][data-tomsk="reference"] .bgs,
+[data-format="vertical"][data-tomsk="reference"] .bgs-channel { grid-template-rows: auto auto; }
+[data-format="vertical"][data-tomsk="reference"] .bgs-channel img { height: auto; }
+[data-format="vertical"][data-tomsk="reference"] .metrics {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+[data-format="vertical"][data-tomsk="reference"] .metric { padding-inline: 24px; }
+[data-format="vertical"][data-tomsk="reference"] .metric h2 { font-size: 30px; }
+[data-format="vertical"][data-tomsk="reference"] .value { font-size: 72px; }
+[data-format="vertical"][data-tomsk="reference"] .context,
+[data-format="vertical"][data-tomsk="reference"] .observation,
+[data-format="vertical"][data-tomsk="reference"] .state { font-size: 21px; }
+[data-format="vertical"][data-tomsk="reference"] .observation time { font-size: 25px; }
+
+.poster[data-format="og"][data-spectrograms] {
+  padding: 21px 30px;
+  gap: 8px 16px;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+[data-format="og"][data-spectrograms] .masthead, [data-format="og"][data-spectrograms] footer { grid-column: 1 / -1; }
+[data-format="og"][data-spectrograms] .masthead { padding-bottom: 5px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; }
+[data-format="og"][data-spectrograms] .masthead h1 { font-size: 39px; grid-column: 1 / -1; }
+[data-format="og"][data-spectrograms] .subtitle { font-size: 22px; margin: 1px 0 4px; }
+[data-format="og"][data-spectrograms] .generated { font-size: 15px; gap: 18px; }
+[data-format="og"][data-spectrograms] .edition-label { font-size: 14px; }
+[data-format="og"] .spectrograms { gap: 6px; }
+[data-format="og"] .spectrograms figcaption { font-size: 14px; gap: 8px; padding-bottom: 3px; }
+[data-format="og"] .spectrograms figcaption strong { font-size: 19px; }
+[data-format="og"] .tomsk img { width: min(100%, 620px); margin-inline: auto; }
+[data-format="og"] .bgs-grid { width: min(100%, 520px); justify-self: center; }
+[data-format="og"][data-tomsk="reference"] .bgs-grid { width: min(100%, 680px); }
+[data-format="og"] .bgs-credit { font-size: 14px; }
+[data-format="og"][data-spectrograms] .metrics { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 10px; }
+[data-format="og"][data-spectrograms] .reading { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 8px; }
+[data-format="og"][data-spectrograms] .metric h2 { font-size: 25px; }
+[data-format="og"][data-spectrograms] .timing { padding-left: 8px; }
+[data-format="og"][data-spectrograms] .observation time { font-size: 18px; }
+[data-format="og"][data-spectrograms] .observation { margin-bottom: 3px; }
+[data-format="og"][data-spectrograms] .value { font-size: 49px; }
+[data-format="og"][data-spectrograms] .context, [data-format="og"][data-spectrograms] .state { font-size: 16px; }
+[data-format="og"][data-spectrograms] footer { padding-top: 5px; }
+[data-format="og"][data-spectrograms] footer strong { font-size: 22px; }
+[data-format="og"][data-spectrograms] footer p { font-size: 15px; }

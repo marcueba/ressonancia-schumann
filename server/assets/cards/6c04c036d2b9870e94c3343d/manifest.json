@@ -1,0 +1,191 @@
+{
+  "id": "6c04c036d2b9870e94c3343d",
+  "generatedAt": "2026-12-08T01:53:06.259Z",
+  "timezone": "America/Sao_Paulo",
+  "canonical": "https://ressonanciaschumann.com/cartao/6c04c036d2b9870e94c3343d",
+  "assets": {
+    "vertical": {
+      "width": 1080,
+      "height": 1350,
+      "publicUrl": "https://ressonanciaschumann.com/cartao/6c04c036d2b9870e94c3343d/card.png",
+      "sha256": "7c69d878ba1725d89bdb529065e9480dbd387e3fa4bb383a479fd756ed88a8be",
+      "bytes": 1270502
+    },
+    "og": {
+      "width": 1200,
+      "height": 630,
+      "publicUrl": "https://ressonanciaschumann.com/cartao/6c04c036d2b9870e94c3343d/og.png",
+      "sha256": "fc611253ab80ee70212363fe6ef14ab8a42a288a79c1cb7ee4bbed06a5bce915",
+      "bytes": 573848
+    }
+  },
+  "data": {
+    "tomsk": {
+      "presentation": "spectrogram",
+      "sourceUrl": "https://sos70.ru/"
+    },
+    "solar": {
+      "value": "B5.1",
+      "flux": 5.131807938596467e-7,
+      "satellite": 18,
+      "observedAt": "2026-12-08T01:50:00.000Z",
+      "availability": "available",
+      "otherProductsPartial": true
+    },
+    "geomagnetica": {
+      "value": 1.67,
+      "observedAt": "2026-12-07T21:00:00.000Z",
+      "availability": "available",
+      "classification": "Calma"
+    }
+  },
+  "spectrograms": {
+    "use": "noncommercial",
+    "bgs": [
+      {
+        "channel": "north",
+        "sha256": "a196b588f08ce71a314f89050c0c2df1ceddcf4cc99de2a48babd1fbe0e766f6",
+        "observedDate": "2026-11-14",
+        "credit": "British Geological Survey © UKRI 2026",
+        "originalUrl": "https://geomag.bgs.ac.uk/images/currentSpectrogramCH1.jpg"
+      },
+      {
+        "channel": "east",
+        "sha256": "0982eca5554ca49d2aef3a8bc19352c22dc74690e1be880462b2661253d01ebd",
+        "observedDate": "2026-11-14",
+        "credit": "British Geological Survey © UKRI 2026",
+        "originalUrl": "https://geomag.bgs.ac.uk/images/currentSpectrogramCH2.jpg"
+      }
+    ],
+    "tomsk": {
+      "sha256": "b6119edb7db372d4e71f02cd06898bf7c8ef2f4bc9e28a6ba72035fdf340a12d",
+      "capturedAt": "2026-11-24T00:25:31.263Z",
+      "observedAt": null,
+      "axisLabel": "22 a 24/11/2026",
+      "sourceUrl": "https://sos70.ru/",
+      "credit": "Tomsk · SOS-70",
+      "authorization": "site_and_card_with_attribution"
+    }
+  },
+  "sources": [
+    {
+      "file": "solar.json",
+      "url": "https://ressonanciaschumann.com/api/solar",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "fetchedAt": "2026-12-08T01:53:05.878Z",
+      "etag": "W/\"52528-vO2AFU1CKfGhWt/MFsADDnQylwE\"",
+      "size": 337192,
+      "sha256": "f1cc8fabe0829e578756133b87c2b694fc6fa5c247f55fad972a51e3906173d2"
+    },
+    {
+      "file": "geomagnetica.json",
+      "url": "https://ressonanciaschumann.com/api/geomagnetic",
+      "status": 200,
+      "contentType": "application/json; charset=utf-8",
+      "fetchedAt": "2026-12-08T01:53:05.626Z",
+      "etag": "W/\"69e-kDCPtW8SgTz4KTjWy5zL0A3O6xY\"",
+      "size": 1694,
+      "sha256": "d963fdcdaf27cd04fcdd47c001ecfc993fbda186eb9d446fa67fad1fd9656553"
+    }
+  ],
+  "renderChecks": {
+    "vertical": {
+      "overlap": [],
+      "dimensions": [
+        1080,
+        1350
+      ],
+      "overflow": false,
+      "outOfBounds": [],
+      "images": [
+        {
+          "sha256": "b6119edb7db372d4e71f02cd06898bf7c8ef2f4bc9e28a6ba72035fdf340a12d",
+          "natural": [
+            1540,
+            460
+          ],
+          "visible": [
+            992,
+            296
+          ],
+          "valid": true
+        },
+        {
+          "sha256": "a196b588f08ce71a314f89050c0c2df1ceddcf4cc99de2a48babd1fbe0e766f6",
+          "natural": [
+            700,
+            600
+          ],
+          "visible": [
+            490,
+            420
+          ],
+          "valid": true
+        },
+        {
+          "sha256": "0982eca5554ca49d2aef3a8bc19352c22dc74690e1be880462b2661253d01ebd",
+          "natural": [
+            700,
+            600
+          ],
+          "visible": [
+            490,
+            420
+          ],
+          "valid": true
+        }
+      ],
+      "unexpectedMedia": false
+    },
+    "og": {
+      "overlap": [],
+      "dimensions": [
+        1200,
+        630
+      ],
+      "overflow": false,
+      "outOfBounds": [],
+      "images": [
+        {
+          "sha256": "b6119edb7db372d4e71f02cd06898bf7c8ef2f4bc9e28a6ba72035fdf340a12d",
+          "natural": [
+            1540,
+            460
+          ],
+          "visible": [
+            620,
+            185
+          ],
+          "valid": true
+        },
+        {
+          "sha256": "a196b588f08ce71a314f89050c0c2df1ceddcf4cc99de2a48babd1fbe0e766f6",
+          "natural": [
+            700,
+            600
+          ],
+          "visible": [
+            217,
+            186
+          ],
+          "valid": true
+        },
+        {
+          "sha256": "0982eca5554ca49d2aef3a8bc19352c22dc74690e1be880462b2661253d01ebd",
+          "natural": [
+            700,
+            600
+          ],
+          "visible": [
+            217,
+            186
+          ],
+          "valid": true
+        }
+      ],
+      "unexpectedMedia": false
+    }
+  },
+  "generationMilliseconds": 10935
+}

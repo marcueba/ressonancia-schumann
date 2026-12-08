@@ -68,7 +68,10 @@ export function OverviewView({ current, solar, geo, loading, historyData, histor
         <h1 className="text-3xl font-medium tracking-tight sm:text-4xl">Visão geral</h1>
         <p className="mt-1.5 text-sm text-text-muted sm:text-base">Espectrogramas, frequências e clima espacial.</p>
       </div>
-      {(demo || current?.is_demo) && <span className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs font-medium text-amber-200">Demonstração · dados simulados</span>}
+      <div className="flex flex-wrap items-center gap-2">
+        <a href="/cartao" className="rounded-lg border border-primary/40 px-3 py-2 text-sm font-medium text-primary hover:bg-primary/10 focus-visible:outline focus-visible:outline-primary">Cartão diário</a>
+        {(demo || current?.is_demo) && <span className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs font-medium text-amber-200">Demonstração · dados simulados</span>}
+      </div>
     </header>
 
     <div className="overview-grid">
