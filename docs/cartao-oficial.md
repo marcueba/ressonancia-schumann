@@ -2,7 +2,7 @@
 
 A Visão geral oferece acesso por **Cartão diário**. A rota `/cartao` redireciona sem cache para a edição mais recente. Para compartilhar, use `/cartao/<id>`. O HTML inicial contém metadados Open Graph com URLs HTTPS do domínio oficial. O PNG vertical de 1080 × 1350 tem download próprio. A prévia Open Graph tem 1200 × 630. A imagem original de cada edição conserva seu URL.
 
-O servidor responde com arquivos prontos via GET e HEAD. A página e o redirecionamento têm `Cache-Control: no-store`. Os dois PNGs da edição usam cache imutável. Uma mudança nos dados, nos estados ou no template recebe outro ID. Preserve os diretórios de versões já publicadas para manter os links. O build valida dimensões e SHA-256 e monta apenas HTML, PNGs e o script público de cópia de link. Fonte, manifesto interno, ponteiro da edição e pacote do servidor ficam fora da raiz estática.
+O servidor responde com arquivos prontos via GET e HEAD. A página e o redirecionamento têm `Cache-Control: no-store`. Os dois PNGs da edição usam cache imutável. Uma mudança nos dados, nos estados ou no template recebe outro ID. Preserve os diretórios de versões já publicadas para manter os links. O build valida dimensões e SHA-256 e monta apenas HTML, PNGs, miniaturas JPEG e o script público de cópia de link. Fonte, manifesto interno, ponteiro da edição e pacote do servidor ficam fora da raiz estática.
 
 ## Geração e revisão
 
