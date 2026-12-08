@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Express, NextFunction, Request, Response } from 'express';
 
 const editionId = /^[0-9a-f]{24}$/;
+const sharingImageFile = /^og-[0-9a-f]{24}\.jpg$/;
 const noCache = { 'Cache-Control': 'no-store' };
 const immutable = { 'Cache-Control': 'public, max-age=31536000, immutable' };
 
@@ -33,7 +34,7 @@ export function installCardPages(app: Express, archive: string) {
   });
   app.get('/cartao/:id/:file', (req: Request<{ id: string; file: string }>, res, next) => {
     const { id, file } = req.params;
-    if (!editionId.test(id) || (file !== 'card.png' && file !== 'og.png')) return next();
+    if (!editionId.test(id) || (file !== 'card.png' && file !== 'og.png' && !sharingImageFile.test(file))) return next();
     const download = file === 'card.png' && req.query.download === '1';
     const headers = download
       ? { ...noCache, 'Content-Disposition': `attachment; filename="schumann-${id}.png"` }

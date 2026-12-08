@@ -63,7 +63,7 @@ async function checkPublicArtifact() {
     ...manifest.images.map(image => '/bgs-archive/' + image.file),
     '/card-archive/latest.json', '/cartao/latest.json', '/scripts/card/gerar.mjs',
     `/card-archive/${cardId}/card.png`, `${cardPath}/manifest.json`, `${cardPath}/%6danifest.json`,
-    `${cardPath}/index.html`, `${cardPath}/.env`, `${cardPath}/tomsk.jpg`, `${cardPath}/north-channel1.jpg`,
+    `${cardPath}/og-000000000000000000000000.jpg`, `${cardPath}/index.html`, `${cardPath}/.env`, `${cardPath}/tomsk.jpg`, `${cardPath}/north-channel1.jpg`,
     `${cardPath}/east-channel2.jpg`, `/cartao/previa-local-${cardId}/card.png`, '/cartao/000000000000000000000000'];
   for (const method of ['GET', 'HEAD']) {
     for (const route of privatePaths) {
@@ -110,6 +110,8 @@ async function checkPublicArtifact() {
 }
 
 async function checkCardRoutes() {
+  const sharing = cardManifest.sharingImages?.at(-1);
+  const sharePath = sharing ? new URL(sharing.publicUrl).pathname : null;
   for (const method of ['GET', 'HEAD']) {
     const alias = await readArtifact('/cartao', method);
     assert.equal(alias.status, 302);
@@ -123,7 +125,11 @@ async function checkCardRoutes() {
     assert.match(page.headers['content-security-policy'], /script-src 'self';/);
     if (method === 'GET') {
       const html = page.body.toString('utf8');
-      assert.ok(html.includes(`property="og:image" content="https://ressonanciaschumann.com${cardPath}/og.png"`));
+      const shareUrl = sharing?.publicUrl ?? `https://ressonanciaschumann.com${cardPath}/og.png`;
+      assert.equal(new URL(shareUrl).origin, 'https://ressonanciaschumann.com');
+      assert.ok(html.includes(`property="og:image" content="${shareUrl}"`));
+      assert.ok(html.includes(`name="twitter:image" content="${shareUrl}"`));
+      assert.ok(html.includes(`property="og:url" content="https://ressonanciaschumann.com${cardPath}"`));
       assert.ok(html.includes(`href="${cardPath}/card.png?download=1"`));
       if (cardManifest.spectrograms) {
         assert.match(html, /Tomsk · SOS-70[\s\S]*Uso autorizado com atribuição/);
@@ -147,6 +153,19 @@ async function checkCardRoutes() {
         assert.equal(createHash('sha256').update(response.body).digest('hex'), cardManifest.assets[variant].sha256);
       } else {
         assert.equal(response.body.length, 0);
+      }
+    }
+    if (sharePath) {
+      assert.match(sharePath, /^\/cartao\/[a-f0-9]{24}\/og-[a-f0-9]{24}\.jpg$/);
+      const preview = await readArtifact(sharePath, method);
+      assert.equal(preview.status, 200);
+      assert.equal(preview.headers['content-type'], 'image/jpeg');
+      assert.equal(preview.headers['cache-control'], 'public, max-age=31536000, immutable');
+      assert.equal(preview.headers['x-content-type-options'], 'nosniff');
+      if (method === 'GET') {
+        assert.equal(createHash('sha256').update(preview.body).digest('hex'), sharing.sha256);
+      } else {
+        assert.equal(preview.body.length, 0);
       }
     }
   }
@@ -177,10 +196,12 @@ async function checkCardBrowser(page, width) {
     const poster = document.querySelector('img.preview');
     const og = new Image();
     og.src = `${path}/og.png`;
-    await Promise.all([poster.decode(), og.decode()]);
-    return [[poster.naturalWidth, poster.naturalHeight], [og.naturalWidth, og.naturalHeight]];
+    const share = new Image();
+    share.src = new URL(document.querySelector('meta[property="og:image"]').content).pathname;
+    await Promise.all([poster.decode(), og.decode(), share.decode()]);
+    return [poster, og, share].map(img => [img.naturalWidth, img.naturalHeight]);
   }, cardPath);
-  assert.deepEqual(sizes, [[1080, 1350], [1200, 630]]);
+  assert.deepEqual(sizes, [[1080, 1350], [1200, 630], [1200, 630]]);
   await page.click('#copy-link');
   await page.waitForFunction(() => /copiado|barra do navegador/.test(document.getElementById('copy-status')?.textContent));
   await page.screenshot({ path: path.join(evidence, `cartao-${width}.png`), fullPage: true });

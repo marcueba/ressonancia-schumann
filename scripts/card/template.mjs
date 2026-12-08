@@ -1,4 +1,5 @@
 import { domain, displayTime, tomskSource } from './dados.mjs';
+import { shareAlt, shareDescription, shareTitle } from './share-image.mjs';
 
 const html = value => String(value ?? '').replace(/[&<>"']/g, c => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -88,7 +89,8 @@ export function renderCard({ data, generatedAt, css, format = 'vertical', spectr
 export function renderPage(snapshot) {
   const { id, generatedAt, data, spectrograms } = snapshot;
   const canonical = `https://${domain}/cartao/${id}`;
-  const ogImage = `${canonical}/og.png`;
+  const shareImage = snapshot.sharingImages?.at(-1);
+  const ogImage = shareImage?.publicUrl ?? `${canonical}/og.png`;
   const title = `${heading} · ${subtitle} · ${displayTime(generatedAt)}`;
   const description = spectrograms
     ? 'Espectrogramas de Tomsk (SOS-70) e Eskdalemuir (BGS Norte e Leste), com dados solares e geomagnéticos da NOAA.'
@@ -102,10 +104,10 @@ export function renderPage(snapshot) {
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${html(title)}</title>
 <link rel="canonical" href="${html(canonical)}">
-<meta property="og:type" content="website"><meta property="og:title" content="${html(title)}">
-<meta property="og:description" content="${html(description)}"><meta property="og:url" content="${html(canonical)}">
-<meta property="og:image" content="${html(ogImage)}"><meta property="og:image:type" content="image/png">
-<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${html(imageAlt)}">
+<meta property="og:type" content="website"><meta property="og:title" content="${html(shareImage ? shareTitle(generatedAt) : title)}">
+<meta property="og:description" content="${html(shareImage ? shareDescription : description)}"><meta property="og:url" content="${html(canonical)}">
+<meta property="og:image" content="${html(ogImage)}"><meta property="og:image:type" content="${shareImage ? 'image/jpeg' : 'image/png'}">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${html(shareImage ? shareAlt : imageAlt)}">
 <meta name="description" content="${html(description)}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="${html(ogImage)}">

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { domain, dimensions, sha256, validatePng } from './dados.mjs';
 import { assertPublicEdition } from './spectrograms.mjs';
+import { shareAsset, shareFilename } from './share-image.mjs';
 import { renderPage } from './template.mjs';
 
 const source = fileURLToPath(new URL('../../server/assets/cards/', import.meta.url));
@@ -30,6 +31,15 @@ for (const { name: id } of editions) {
       width, height, bytes: bytes.length, sha256: sha256(bytes), publicUrl: `${snapshot.canonical}/${file}`,
     }, `Artefato divergente do manifesto: ${id}/${file}`);
     await writeFile(join(destination, file), bytes);
+  }
+  const sharingFiles = new Set();
+  for (const asset of snapshot.sharingImages ?? []) {
+    const file = shareFilename(asset.sha256);
+    assert.ok(!sharingFiles.has(file), `Imagem de compartilhamento repetida: ${file}`);
+    const bytes = await readFile(join(edition, file));
+    assert.deepEqual(asset, shareAsset(snapshot, bytes), `Miniatura divergente do manifesto: ${file}`);
+    await writeFile(join(destination, file), bytes);
+    sharingFiles.add(file);
   }
   await writeFile(join(destination, 'index.html'), renderPage(snapshot));
 }
