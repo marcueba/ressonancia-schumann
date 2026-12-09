@@ -68,7 +68,7 @@ async function verifyImages(folder, snapshot) {
   assert.deepEqual(snapshot.localPreview ? privateAsset(actual) : actual, og);
 }
 
-async function savedSlot(folder) {
+export async function readDailyCandidate(folder) {
   let report;
   try {
     report = await json(join(folder, 'report.json'));
@@ -95,7 +95,7 @@ async function baseline(root, date) {
     .filter(entry => entry.isDirectory() && datePattern.test(entry.name) && entry.name < date)
     .map(entry => entry.name).sort().reverse();
   if (dates.length) {
-    const last = await savedSlot(join(root, dates[0]));
+    const last = await readDailyCandidate(join(root, dates[0]));
     assert.ok(last, 'Slot anterior sem relatório verificado.');
     return {
       editionId: last.editionId, watermarks: last.watermarks,
@@ -154,7 +154,7 @@ export async function runDaily(options, { run = runScript, loadGraphics = loadSp
     state: 'blocked', previousEditionId: null, editionId: null, sources: {}, issues: [], publication,
   };
   try {
-    const existing = await savedSlot(destination);
+    const existing = await readDailyCandidate(destination);
     if (existing) return { ...existing, reused: true, directory: destination };
   } catch {
     report.issues.push(issue('archive', 'invalid_saved_slot'));
@@ -260,7 +260,7 @@ export async function runDaily(options, { run = runScript, loadGraphics = loadSp
       await rename(slot, destination);
     } catch (error) {
       if (!['EEXIST', 'ENOTEMPTY'].includes(error.code)) throw error;
-      const winner = await savedSlot(destination);
+      const winner = await readDailyCandidate(destination);
       assert.ok(winner);
       return { ...winner, reused: true, directory: destination };
     }
@@ -270,7 +270,7 @@ export async function runDaily(options, { run = runScript, loadGraphics = loadSp
   }
 }
 
-if (process.argv[1] && await realpath(fileURLToPath(import.meta.url)) === await realpath(process.argv[1])) {
+if (process.argv[1] && process.argv[1] !== '-' && await realpath(fileURLToPath(import.meta.url)) === await realpath(process.argv[1])) {
   const { values } = parseArgs({
     options: { archive: { type: 'string' }, tomsk: { type: 'string' }, samples: { type: 'string' }, 'as-of': { type: 'string' } },
   });
