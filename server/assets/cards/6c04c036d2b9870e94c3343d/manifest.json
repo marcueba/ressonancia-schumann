@@ -187,5 +187,15 @@
       "unexpectedMedia": false
     }
   },
-  "generationMilliseconds": 10935
+  "generationMilliseconds": 10935,
+  "sharingImages": [
+    {
+      "width": 1200,
+      "height": 630,
+      "bytes": 219540,
+      "sha256": "29556ba59bfe1cb6608e999b7e58bc282fc545fc3416daa735559d2bd1272690",
+      "sourceSha256": "b6119edb7db372d4e71f02cd06898bf7c8ef2f4bc9e28a6ba72035fdf340a12d",
+      "publicUrl": "https://ressonanciaschumann.com/cartao/6c04c036d2b9870e94c3343d/og-29556ba59bfe1cb6608e999b.jpg"
+    }
+  ]
 }
