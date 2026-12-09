@@ -1,0 +1,163 @@
+import assert from 'node:assert/strict';
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { runDaily } from '../scripts/card/daily.mjs';
+import { inspectNoaaSamples } from '../scripts/card/daily-inputs.mjs';
+import { dimensions, origins, sha256, tomskSource } from '../scripts/card/dados.mjs';
+import { shareFilename } from '../scripts/card/share-image.mjs';
+import { assertPublicEdition } from '../scripts/card/spectrograms.mjs';
+
+const archive = new URL('../server/assets/cards/6c04c036d2b9870e94c3343d/', import.meta.url);
+const approved = JSON.parse(await readFile(new URL('manifest.json', archive), 'utf8'));
+const graphics = {
+  bgs: approved.spectrograms.bgs.map(channel => ({ ...channel, observedPeriod: { date: channel.observedDate } })),
+  tomsk: approved.spectrograms.tomsk,
+};
+const options = (archive: string, samples: string, asOf: string) => ({ archive, samples, asOf, tomsk: '/captura-teste' });
+const loadGraphics = async () => graphics;
+const put = (path: string, value: unknown) => writeFile(path, JSON.stringify(value));
+const read = async (path: string) => JSON.parse(await readFile(path, 'utf8'));
+
+async function samplesAt(folder: string, at: string, { solarStatus = 200, geoStatus = 200, corrupt = false } = {}) {
+  await mkdir(folder, { recursive: true });
+  const solar = {
+    success: true, available: true, dataSource: 'NOAA SWPC',
+    productMetadata: { xray: { state: 'available', kind: 'measurement', timePrecision: 'timestamp', observedAt: at } },
+    currentXRay: { timestamp: at, flux: 5.1e-7, energy: '0.1-0.8nm', satellite: 18, flareClass: 'B5.1' },
+  };
+  const geo = {
+    success: true, available: true, dataSource: 'NOAA SWPC',
+    timestamp: at, currentKp: 1.67, history: [{ time_tag: at, kp: 1.67 }],
+  };
+  const receipts = await Promise.all(([
+    ['solar.json', solarStatus, solar], ['geomagnetica.json', geoStatus, geo],
+  ] as const).map(async ([file, status, payload]) => {
+    const meta = { file, url: origins[file], status, fetchedAt: at };
+    if (status !== 200) return meta;
+    const bytes = Buffer.from(JSON.stringify(payload));
+    await writeFile(join(folder, file), bytes);
+    return { ...meta, contentType: 'application/json', size: bytes.length,
+      sha256: corrupt && file === 'solar.json' ? '0'.repeat(64) : sha256(bytes) };
+  }));
+  await put(join(folder, 'coleta.json'), receipts);
+}
+
+async function renderFixture(script: string, args: string[]) {
+  // Keep the test independent of Chrome, private Tomsk bytes and outside network.
+  if (script === './gerar-compartilhamento.mjs') return;
+  assert.equal(script, './gerar.mjs');
+  const [samples, output, , , clock] = args;
+  const asOf = clock.slice('--as-of='.length);
+  const id = sha256(asOf).slice(0, 24);
+  const destination = join(output, id);
+  await mkdir(destination, { recursive: true });
+  const { data } = await inspectNoaaSamples(samples, asOf);
+  const manifest = structuredClone(approved);
+  Object.assign(manifest, {
+    id, generatedAt: asOf, canonical: `https://ressonanciaschumann.com/cartao/${id}`,
+    data: { ...data, tomsk: { presentation: 'spectrogram', sourceUrl: tomskSource } },
+  });
+  for (const [kind, [, , filename]] of Object.entries(dimensions)) {
+    manifest.assets[kind].publicUrl = manifest.canonical + '/' + filename;
+    await copyFile(new URL(filename, archive), join(destination, filename));
+  }
+  const share = shareFilename(manifest.sharingImages[0].sha256);
+  manifest.sharingImages[0].publicUrl = manifest.canonical + '/' + share;
+  await copyFile(new URL(share, archive), join(destination, share));
+  await put(join(destination, 'manifest.json'), manifest);
+  await put(join(output, 'latest.json'), { id });
+}
+
+test('sete slots silenciosos preservam edições e registram repetição, falha e recuperação', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'schumann-daily-test-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const output = join(root, 'archive');
+  const first = join(root, 'first');
+  const clock = (day: number) => `2026-12-${String(day).padStart(2, '0')}T10:00:00Z`;
+  await samplesAt(first, clock(9));
+  const run = (day: number, input = first, render = renderFixture) =>
+    runDaily(options(output, input, clock(day)), { run: render, loadGraphics });
+  const day1 = await run(9);
+  assert.equal(day1.state, 'candidate');
+  assert.equal(day1.publication.allowed, false);
+  assert.equal(day1.sources.tomsk.sameHashAsPrevious, true);
+  assert.ok(day1.sources.bgs.every((channel: { sameHashAsPrevious: boolean }) => channel.sameHashAsPrevious));
+
+  const day2 = await run(10);
+  assert.equal(day2.state, 'unchanged');
+  assert.ok(day2.issues.some(entry => entry.code === 'observation_repeated'));
+  assert.equal(day2.sources.solar.state, 'stale');
+
+  const bad = join(root, 'bad');
+  await samplesAt(bad, clock(11), { corrupt: true });
+  const day3 = await run(11, bad);
+  assert.equal(day3.state, 'blocked');
+  assert.ok(day3.issues.some(entry => entry.code === 'sample_hash_mismatch'));
+
+  const offline = join(root, 'offline');
+  await samplesAt(offline, clock(12), { solarStatus: 503, geoStatus: 503 });
+  const day4 = await run(12, offline);
+  assert.equal(day4.state, 'blocked');
+  assert.ok(day4.issues.some(entry => entry.code === 'no_verified_observation'));
+
+  const partial = join(root, 'partial');
+  await samplesAt(partial, clock(13), { geoStatus: 503 });
+  const day5 = await run(13, partial);
+  assert.equal(day5.state, 'candidate');
+  assert.equal(day5.sources.geomagnetica.state, 'unavailable');
+  assert.deepEqual(day5.watermarks.geomagnetica, day1.watermarks.geomagnetica);
+
+  const next = join(root, 'next');
+  await samplesAt(next, clock(14));
+  const day6 = await run(14, next, async () => { throw new Error('Falha controlada'); });
+  assert.equal(day6.state, 'blocked');
+  assert.ok(day6.issues.some(entry => entry.code === 'render_failed'));
+  assert.equal(day6.previousEditionId, day5.editionId);
+
+  const last = join(root, 'last');
+  await samplesAt(last, clock(15));
+  const day7 = await run(15, last);
+  assert.equal(day7.state, 'candidate');
+  assert.equal(day7.previousEditionId, day5.editionId);
+  const reused = await run(15, last, async () => { throw new Error('O slot concluído deve ser reaproveitado.'); });
+  assert.equal(reused.reused, true);
+  assert.equal(reused.editionId, day7.editionId);
+
+  assert.deepEqual((await readdir(output)).filter(name => /^2026/.test(name)).sort(), [
+    '2026-12-09', '2026-12-13', '2026-12-15',
+  ]);
+  assert.ok(!(await readdir(output)).some(name => name === 'latest.json' || name.startsWith('.work-')));
+  const privateManifest = await read(join(day7.directory, 'edition', 'preview.json'));
+  assert.equal(privateManifest.canonical, undefined);
+  assert.equal(privateManifest.sharingImages[0].publicUrl, undefined);
+  assert.throws(() => assertPublicEdition(privateManifest), /avaliação local/);
+  await assert.rejects(read(join(day7.directory, 'edition', 'manifest.json')), { code: 'ENOENT' });
+});
+
+test('execuções concorrentes fecham um slot e um artefato corrompido bloqueia a reutilização', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'schumann-daily-test-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const source = join(root, 'samples');
+  const asOf = '2026-12-09T10:00:00Z';
+  await samplesAt(source, asOf);
+  const start = () => runDaily(options(join(root, 'archive'), source, asOf), { run: renderFixture, loadGraphics });
+  const pair = await Promise.all([start(), start()]);
+  assert.deepEqual(pair.map(report => report.reused).sort(), [false, true]);
+  assert.equal(pair[0].editionId, pair[1].editionId);
+  await writeFile(join(pair[0].directory, 'edition', 'card.png'), 'corrompido');
+  const blocked = await start();
+  assert.equal(blocked.state, 'blocked');
+  assert.ok(blocked.issues.some(entry => entry.code === 'invalid_saved_slot'));
+});
+
+test('recusa captura inválida e destino dentro do checkout', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'schumann-daily-test-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const job = options(join(root, 'archive'), '/sem-amostra', '2026-12-09T10:00:00Z');
+  const blocked = await runDaily(job, { loadGraphics: async () => { throw new Error('Hash desconhecido'); } });
+  assert.equal(blocked.state, 'blocked');
+  assert.ok(blocked.issues.some(entry => entry.code === 'verified_archive_unavailable'));
+  await assert.rejects(runDaily({ ...job, archive: 'server/assets/cards' }), /privado fora/);
+});

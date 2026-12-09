@@ -8,8 +8,10 @@ import { assertCardSpectrograms, assertPublicEdition, cardSpectrogramMetadata, l
 
 const root = dirname(fileURLToPath(import.meta.url));
 const [samplesPath, archivePath, mode, tomskDirectory, ...extra] = process.argv.slice(2);
+const asOf = extra[0]?.startsWith('--as-of=') ? extra[0].slice('--as-of='.length) : undefined;
 if (!samplesPath || !archivePath || (mode && mode !== '--preview' && mode !== '--release') ||
-    (mode === '--release' && !tomskDirectory) || extra.length) {
+    (mode === '--release' && !tomskDirectory) || extra.length > 1 ||
+    (extra.length === 1 && (mode !== '--release' || !asOf))) {
   throw new Error('Uso: card:generate <amostras> <saída> [--preview [captura-local-tomsk] | --release <captura-tomsk>]');
 }
 const localPreview = mode === '--preview';
@@ -17,16 +19,16 @@ const release = mode === '--release';
 const output = resolve(archivePath);
 const worktree = await realpath(join(root, '..', '..'));
 function rejectWorktree(directory) {
-  if (localPreview && (directory === worktree || directory.startsWith(worktree + sep))) {
+  if ((localPreview || asOf) && (directory === worktree || directory.startsWith(worktree + sep))) {
     throw new Error('A prévia local deve ficar fora da worktree e de dist.');
   }
 }
 rejectWorktree(output);
-if (localPreview) rejectWorktree(await realpath(dirname(output)));
+if (localPreview || asOf) rejectWorktree(await realpath(dirname(output)));
 await mkdir(output, { recursive: true });
 rejectWorktree(await realpath(output));
 const sourceDirectory = resolve(samplesPath);
-const currentTime = new Date().toISOString();
+const currentTime = asOf ?? new Date().toISOString();
 const css = await readFile(join(root, 'cartao.css'), 'utf8');
 const templateSource = await readFile(join(root, 'template.mjs'), 'utf8');
 const samples = await loadSamples(sourceDirectory);
