@@ -73,7 +73,7 @@ test('artefato privado carrega a candidata anterior por bloqueios e reaproveita 
     return { state: 'blocked', date: '2026-12-10', publication: { allowed: false }, issues: [{ code: 'no_verified_observation' }] };
   });
   assert.equal(second.state, 'blocked');
-  assert.deepEqual((await readdir(secondOutput)).sort(), [start, 'checkpoint.json', 'report.json'].sort());
+  assert.deepEqual((await readdir(secondOutput)).sort(), ['checkpoint.json', 'report.json']);
   const saved = JSON.parse(await readFile(join(secondOutput, 'checkpoint.json'), 'utf8'));
   assert.equal(saved.candidate.date, start);
   assert.equal(saved.previousSlot, start);
@@ -82,7 +82,12 @@ test('artefato privado carrega a candidata anterior por bloqueios e reaproveita 
     /Checkpoint anterior ausente/);
 
   archives.set(second.artifact!, secondOutput);
-  await writeFile(join(secondOutput, start, 'edition', 'card.png'), 'corrompido');
+  const resumed = await preparePrivateSlot({ ...opts, now: '2026-12-11T10:00:00Z', output: join(root, 'third-good') }, backend, async ({ archive }) => {
+    assert.deepEqual(await readdir(archive), [start]);
+    return { state: 'unchanged', date: '2026-12-11', publication: { allowed: false } };
+  });
+  assert.equal(resumed.state, 'unchanged');
+  await writeFile(join(opts.output, start, 'edition', 'card.png'), 'corrompido');
   await assert.rejects(preparePrivateSlot({ ...opts, now: '2026-12-11T10:00:00Z', output: join(root, 'third') }, backend, async () => {
     assert.fail('checkpoint corrompido não pode acionar coleta');
   }));

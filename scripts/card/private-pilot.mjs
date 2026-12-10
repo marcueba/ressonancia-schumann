@@ -44,18 +44,24 @@ async function verifyCheckpoint(folder, start, slot) {
   assert.ok(validStates.includes(report.state) && report.date === slot && report.publication?.allowed === false,
     'Relatório do checkpoint inválido.');
   const date = checkpoint.candidate?.date;
-  const entries = await readdir(folder);
-  assert.deepEqual(entries.sort(), ['checkpoint.json', 'report.json', ...(date ? [date] : [])].sort(),
-    'Arquivos inesperados no checkpoint.');
-  assert.ok(report.state !== 'candidate' || date === slot, 'Candidata do dia ausente.');
+  assert.ok(checkpoint.candidate === null || (typeof date === 'string' &&
+    /^[a-f0-9]{24}$/.test(checkpoint.candidate.id)), 'Referência à candidata inválida.');
+  const includesEdition = report.state === 'candidate';
+  assert.ok(!includesEdition || date === slot, 'Candidata do dia ausente.');
   if (date) {
-    assert.ok(pilotDates(start).includes(date) && date <= slot, 'Checkpoint aponta para candidata fora do período.');
+    assert.ok(pilotDates(start).includes(date) && (includesEdition ? date === slot : date < slot),
+      'Checkpoint aponta para candidata fora do período.');
+    assert.match(checkpoint.candidate.reportSha256, /^[a-f0-9]{64}$/);
+    assert.match(checkpoint.candidate.manifestSha256, /^[a-f0-9]{64}$/);
+  }
+  const entries = await readdir(folder);
+  assert.deepEqual(entries.sort(), ['checkpoint.json', 'report.json', ...(includesEdition ? [date] : [])].sort(),
+    'Arquivos inesperados no checkpoint.');
+  if (includesEdition) {
     const candidate = join(folder, date);
     const edition = join(candidate, 'edition');
     for (const directory of [candidate, edition]) assert.ok((await lstat(directory)).isDirectory());
     assert.deepEqual((await readdir(candidate)).sort(), ['edition', 'report.json']);
-    assert.match(checkpoint.candidate.reportSha256, /^[a-f0-9]{64}$/);
-    assert.match(checkpoint.candidate.manifestSha256, /^[a-f0-9]{64}$/);
     const report = await privateJson(join(candidate, 'report.json'), checkpoint.candidate.reportSha256);
     const manifest = await privateJson(join(edition, 'preview.json'), checkpoint.candidate.manifestSha256);
     assert.equal(report.editionId, checkpoint.candidate.id);
@@ -94,9 +100,19 @@ export async function preparePrivateSlot({ start, now, capture, output, workspac
       await mkdir(restored);
       await backend.download(artifact, restored);
       previous = await verifyCheckpoint(restored, start, date);
+      let original = restored;
+      if (previous && previous.date !== date) {
+        const candidateArtifact = await backend.find(artifactName(start, previous.date));
+        assert.ok(candidateArtifact, 'Artefato original da candidata indisponível.');
+        original = join(temporary, 'original');
+        await mkdir(original);
+        await backend.download(candidateArtifact, original);
+        assert.deepEqual(await verifyCheckpoint(original, start, previous.date), previous,
+          'Referência à candidata não confere com o artefato original.');
+      }
       if (date === slot) return { state: 'reused', slot };
       previousSlot = date;
-      if (previous) await cp(join(restored, previous.date), join(archive, previous.date), { recursive: true });
+      if (previous) await cp(join(original, previous.date), join(archive, previous.date), { recursive: true });
       break;
     }
     assert.ok(index === 0 || previousSlot, 'Checkpoint anterior ausente. Pause e verifique o histórico do piloto.');
@@ -138,8 +154,8 @@ export async function preparePrivateSlot({ start, now, capture, output, workspac
         reportSha256: sha256(await readFile(join(folder, 'report.json'))),
         manifestSha256: sha256(await readFile(join(folder, 'edition', 'preview.json'))),
       };
+      await cp(folder, join(destination, slot), { recursive: true });
     }
-    if (candidate) await cp(join(archive, candidate.date), join(destination, candidate.date), { recursive: true });
     await writeFile(join(destination, 'checkpoint.json'), JSON.stringify({
       version: 1, start, slot, previousSlot, reportSha256: sha256(reportBytes), candidate,
     }, null, 2) + '\n');
