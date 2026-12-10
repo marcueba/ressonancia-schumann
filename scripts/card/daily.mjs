@@ -24,7 +24,7 @@ const execute = promisify(execFile);
 /** Run the checked-in collection and renderers. Browser work never runs in the web service. */
 async function runScript(script, args) {
   await execute(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), ...args], {
-    timeout: 120_000, maxBuffer: 1_000_000,
+    timeout: script === './coletar.mjs' ? 35_000 : 120_000, maxBuffer: 1_000_000,
   });
 }
 
@@ -68,7 +68,7 @@ async function verifyImages(folder, snapshot) {
   assert.deepEqual(snapshot.localPreview ? privateAsset(actual) : actual, og);
 }
 
-async function savedSlot(folder) {
+export async function readDailyCandidate(folder) {
   let report;
   try {
     report = await json(join(folder, 'report.json'));
@@ -86,6 +86,19 @@ async function savedSlot(folder) {
   assert.equal(snapshot.generatedAt, report.asOf);
   const { localPreview, ...verified } = snapshot;
   assertPublicEdition(verified);
+  assert.deepEqual(Object.keys(report.watermarks ?? {}).sort(), [...sourceNames].sort(), 'Marcadores NOAA incompletos.');
+  for (const source of sourceNames) {
+    const mark = report.watermarks[source];
+    const observation = snapshot.data[source];
+    const expected = observationIdentity(source, observation);
+    assert.ok(mark && ((mark.observedAt === null && mark.sha256 === null) ||
+      (absolute(mark.observedAt) === mark.observedAt && typeof mark.observedAt === 'string' &&
+        mark.observedAt <= report.asOf && /^[a-f0-9]{64}$/.test(mark.sha256))), 'Marcador NOAA inválido.');
+    if (expected) assert.deepEqual(mark, { observedAt: observation.observedAt, sha256: expected }, 'Marcador diverge da observação.');
+  }
+  const original = ({ state, sameHashAsPrevious, ...record }) => record;
+  assert.deepEqual(original(report.sources.tomsk), snapshot.spectrograms.tomsk, 'Origem Tomsk divergente.');
+  assert.deepEqual(report.sources.bgs.map(original), snapshot.spectrograms.bgs, 'Origem BGS divergente.');
   await verifyImages(join(folder, 'edition'), snapshot);
   return report;
 }
@@ -95,7 +108,7 @@ async function baseline(root, date) {
     .filter(entry => entry.isDirectory() && datePattern.test(entry.name) && entry.name < date)
     .map(entry => entry.name).sort().reverse();
   if (dates.length) {
-    const last = await savedSlot(join(root, dates[0]));
+    const last = await readDailyCandidate(join(root, dates[0]));
     assert.ok(last, 'Slot anterior sem relatório verificado.');
     return {
       editionId: last.editionId, watermarks: last.watermarks,
@@ -154,7 +167,7 @@ export async function runDaily(options, { run = runScript, loadGraphics = loadSp
     state: 'blocked', previousEditionId: null, editionId: null, sources: {}, issues: [], publication,
   };
   try {
-    const existing = await savedSlot(destination);
+    const existing = await readDailyCandidate(destination);
     if (existing) return { ...existing, reused: true, directory: destination };
   } catch {
     report.issues.push(issue('archive', 'invalid_saved_slot'));
@@ -228,7 +241,9 @@ export async function runDaily(options, { run = runScript, loadGraphics = loadSp
       const { id } = await json(join(rendered, 'latest.json'));
       assert.match(id, /^[a-f0-9]{24}$/);
       edition = join(rendered, id);
-      await run('./gerar-compartilhamento.mjs', [edition, options.tomsk]);
+      const shareArgs = [edition, options.tomsk];
+      if (options.showArchivePeriod) shareArgs.push('--archive-period');
+      await run('./gerar-compartilhamento.mjs', shareArgs);
       stage = 'integrity';
       snapshot = await json(join(edition, 'manifest.json'));
       assert.equal(snapshot.id, id);
@@ -260,7 +275,7 @@ export async function runDaily(options, { run = runScript, loadGraphics = loadSp
       await rename(slot, destination);
     } catch (error) {
       if (!['EEXIST', 'ENOTEMPTY'].includes(error.code)) throw error;
-      const winner = await savedSlot(destination);
+      const winner = await readDailyCandidate(destination);
       assert.ok(winner);
       return { ...winner, reused: true, directory: destination };
     }
@@ -270,7 +285,7 @@ export async function runDaily(options, { run = runScript, loadGraphics = loadSp
   }
 }
 
-if (process.argv[1] && await realpath(fileURLToPath(import.meta.url)) === await realpath(process.argv[1])) {
+if (process.argv[1] && process.argv[1] !== '-' && await realpath(fileURLToPath(import.meta.url)) === await realpath(process.argv[1])) {
   const { values } = parseArgs({
     options: { archive: { type: 'string' }, tomsk: { type: 'string' }, samples: { type: 'string' }, 'as-of': { type: 'string' } },
   });

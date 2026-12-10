@@ -5,10 +5,11 @@ import puppeteer from 'puppeteer-core';
 import { assertPublicEdition, loadSpectrograms } from './spectrograms.mjs';
 import { renderShareImage, shareAsset, shareFilename, shareSize } from './share-image.mjs';
 
-const [edition, capture] = process.argv.slice(2);
+const [edition, capture, setting] = process.argv.slice(2);
 if (!edition || !capture) {
   throw new Error('Uso: node scripts/card/gerar-compartilhamento.mjs <pasta-da-edição> <captura-tomsk-verificada>');
 }
+assert.ok(!setting || setting === '--archive-period');
 const manifestPath = join(edition, 'manifest.json');
 const snapshot = JSON.parse(await readFile(manifestPath, 'utf8'));
 assertPublicEdition(snapshot);
@@ -31,7 +32,7 @@ try {
   page.on('request', request => {
     void (request.url().startsWith('data:') || request.url() === 'about:blank' ? request.continue() : request.abort()).catch(() => {});
   });
-  await page.setContent(renderShareImage(tomsk), { waitUntil: 'load' });
+  await page.setContent(renderShareImage(tomsk, setting === '--archive-period'), { waitUntil: 'load' });
   await page.evaluate(async () => {
     await document.fonts.ready;
     const image = document.querySelector('img');

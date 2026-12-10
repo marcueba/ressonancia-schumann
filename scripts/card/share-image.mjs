@@ -30,8 +30,13 @@ export function shareAsset(snapshot, bytes) {
     sourceSha256, publicUrl: `${snapshot.canonical}/${shareFilename(hash)}` };
 }
 
-export function renderShareImage(tomsk) {
+export function renderShareImage(tomsk, showArchivePeriod = false) {
   assert.match(tomsk.src, /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/);
+  let archiveLabel = 'Imagem de arquivo';
+  if (showArchivePeriod) {
+    assert.match(tomsk.axisLabel, /^\d{1,2} a \d{1,2}\/\d{2}\/\d{4}$/);
+    archiveLabel += ` · ${tomsk.axisLabel}`;
+  }
   return `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><style>
 * { box-sizing: border-box; }
 body { margin: 0; font-family: "Avenir Next", system-ui, sans-serif; color: #f2f8fb; }
@@ -47,6 +52,6 @@ figcaption span { color: #acc3d2; font-size: 32px; }
 </style><main>
 <header><h1>${heading}</h1><p>${subtitle}</p></header>
 <figure><img src="${tomsk.src}" alt="Espectrograma de arquivo de Tomsk">
-<figcaption><strong>Tomsk / SOS-70</strong><span>Imagem de arquivo</span></figcaption></figure>
+<figcaption><strong>Tomsk / SOS-70</strong><span>${archiveLabel}</span></figcaption></figure>
 </main></html>`;
 }
