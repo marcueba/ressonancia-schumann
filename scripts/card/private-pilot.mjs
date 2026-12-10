@@ -13,6 +13,8 @@ const workflowPath = '.github/workflows/card-private-pilot.yml';
 const captureTag = 'schumann-pilot-input';
 const dayMillis = 86_400_000;
 const maxArtifactBytes = 8_000_000;
+// Leave room for ZIP metadata when storing the verified files without compression.
+const maxPayloadBytes = 7_500_000;
 const validStates = ['candidate', 'blocked', 'unchanged'];
 const execute = promisify(execFile);
 
@@ -67,10 +69,14 @@ async function verifyCheckpoint(folder, start, slot) {
     assert.equal(report.editionId, checkpoint.candidate.id);
     const files = ['preview.json', 'card.png', 'og.png', shareFilename(manifest.sharingImages[0].sha256)];
     assert.deepEqual((await readdir(edition)).sort(), files.sort(), 'Arquivos inesperados na edição privada.');
-    for (const file of files) {
-      const info = await lstat(join(edition, file));
+    let bytes = 0;
+    for (const file of [join(folder, 'checkpoint.json'), join(folder, 'report.json'),
+      join(candidate, 'report.json'), ...files.map(name => join(edition, name))]) {
+      const info = await lstat(file);
       assert.ok(info.isFile() && info.size <= 3_000_000, 'Arquivo da candidata inválido.');
+      bytes += info.size;
     }
+    assert.ok(bytes <= maxPayloadBytes, 'Pacote da candidata excede o limite de armazenamento.');
     await readDailyCandidate(candidate);
   }
   return checkpoint.candidate ?? null;
@@ -131,7 +137,7 @@ export async function preparePrivateSlot({ start, now, capture, output, workspac
         };
       }
     }
-    result ??= await daily({ archive, tomsk });
+    result ??= await daily({ archive, tomsk, showArchivePeriod: true });
     assert.equal(result.date, slot, 'A execução atravessou o limite do dia local.');
     assert.equal(result.publication?.allowed, false);
     assert.ok(validStates.includes(result.state));
@@ -174,15 +180,15 @@ export function githubPrivateArchive({ repository, token, ref, call }) {
   assert.ok(token || call, 'Token temporário do job indisponível.');
   const gh = call ?? (async args => (await execute('gh', args, {
     env: { PATH: process.env.PATH, HOME: process.env.HOME, GH_TOKEN: token, GH_PROMPT_DISABLED: '1' },
-    timeout: 40_000, maxBuffer: 1_000_000,
+    timeout: 16_000, maxBuffer: 1_000_000,
   })).stdout);
   const api = async (path = '') => JSON.parse(await gh(['api', `repos/${repository}${path}`]));
   let info;
   return {
     async assertPrivate() {
       info = await api();
-      assert.ok(info.private === true && info.visibility === 'private' &&
-        ref === `refs/heads/${info.default_branch}`, 'O piloto exige a branch padrão de um repositório privado.');
+      assert.ok(info.private === true && info.visibility === 'private' && info.fork === false &&
+        ref === `refs/heads/${info.default_branch}`, 'O piloto exige a branch padrão de um repositório privado independente.');
     },
     async find(name) {
       assert.ok(info);
@@ -195,8 +201,8 @@ export function githubPrivateArchive({ repository, token, ref, call }) {
         artifact.size_in_bytes <= maxArtifactBytes, 'Artefato inválido ou expirado.');
       const runId = artifact.workflow_run?.id;
       assert.ok(Number.isSafeInteger(runId) && runId > 0);
-      const run = await api(`/actions/runs/${runId}`);
-      assert.ok(run.path === workflowPath && run.repository?.id === info.id &&
+      const run = await api(`/actions/runs/${runId}/attempts/1`);
+      assert.ok(run.id === runId && run.run_attempt === 1 && run.path === workflowPath && run.repository?.id === info.id &&
         run.head_repository?.id === info.id && run.head_branch === info.default_branch &&
         run.status === 'completed' && run.conclusion === 'success' &&
         ['schedule', 'workflow_dispatch'].includes(run.event), 'Origem do checkpoint não autorizada.');
@@ -228,7 +234,7 @@ export function githubPrivateArchive({ repository, token, ref, call }) {
 
 if (process.argv[1] && process.argv[1] !== '-' && await realpath(fileURLToPath(import.meta.url)) === await realpath(process.argv[1])) {
   try {
-    assert.ok(process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_OUTPUT &&
+    assert.ok(process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_RUN_ATTEMPT === '1' && process.env.GITHUB_OUTPUT &&
       process.env.CARD_PILOT_ENABLED === 'true' && process.env.CARD_PILOT_RIGHTS_CONFIRMED === 'true' &&
       process.env.CARD_PILOT_NOTIFICATIONS_OFF === 'true', 'Ativação privada do piloto não confirmada.');
     const token = process.env.GH_TOKEN;

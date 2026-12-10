@@ -24,7 +24,7 @@ const execute = promisify(execFile);
 /** Run the checked-in collection and renderers. Browser work never runs in the web service. */
 async function runScript(script, args) {
   await execute(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), ...args], {
-    timeout: 120_000, maxBuffer: 1_000_000,
+    timeout: script === './coletar.mjs' ? 35_000 : 120_000, maxBuffer: 1_000_000,
   });
 }
 
@@ -86,6 +86,19 @@ export async function readDailyCandidate(folder) {
   assert.equal(snapshot.generatedAt, report.asOf);
   const { localPreview, ...verified } = snapshot;
   assertPublicEdition(verified);
+  assert.deepEqual(Object.keys(report.watermarks ?? {}).sort(), [...sourceNames].sort(), 'Marcadores NOAA incompletos.');
+  for (const source of sourceNames) {
+    const mark = report.watermarks[source];
+    const observation = snapshot.data[source];
+    const expected = observationIdentity(source, observation);
+    assert.ok(mark && ((mark.observedAt === null && mark.sha256 === null) ||
+      (absolute(mark.observedAt) === mark.observedAt && typeof mark.observedAt === 'string' &&
+        mark.observedAt <= report.asOf && /^[a-f0-9]{64}$/.test(mark.sha256))), 'Marcador NOAA inválido.');
+    if (expected) assert.deepEqual(mark, { observedAt: observation.observedAt, sha256: expected }, 'Marcador diverge da observação.');
+  }
+  const original = ({ state, sameHashAsPrevious, ...record }) => record;
+  assert.deepEqual(original(report.sources.tomsk), snapshot.spectrograms.tomsk, 'Origem Tomsk divergente.');
+  assert.deepEqual(report.sources.bgs.map(original), snapshot.spectrograms.bgs, 'Origem BGS divergente.');
   await verifyImages(join(folder, 'edition'), snapshot);
   return report;
 }
@@ -228,7 +241,9 @@ export async function runDaily(options, { run = runScript, loadGraphics = loadSp
       const { id } = await json(join(rendered, 'latest.json'));
       assert.match(id, /^[a-f0-9]{24}$/);
       edition = join(rendered, id);
-      await run('./gerar-compartilhamento.mjs', [edition, options.tomsk]);
+      const shareArgs = [edition, options.tomsk];
+      if (options.showArchivePeriod) shareArgs.push('--archive-period');
+      await run('./gerar-compartilhamento.mjs', shareArgs);
       stage = 'integrity';
       snapshot = await json(join(edition, 'manifest.json'));
       assert.equal(snapshot.id, id);

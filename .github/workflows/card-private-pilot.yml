@@ -15,7 +15,9 @@ jobs:
   prepare:
     if: >-
       github.event.repository.private == true &&
+      github.event.repository.fork == false &&
       github.ref_name == github.event.repository.default_branch &&
+      github.run_attempt == 1 &&
       vars.CARD_PILOT_ENABLED == 'true' &&
       vars.CARD_PILOT_RIGHTS_CONFIRMED == 'true' &&
       vars.CARD_PILOT_NOTIFICATIONS_OFF == 'true'
@@ -32,9 +34,11 @@ jobs:
         with:
           bun-version: 1.4.2
       - name: Install frozen dependencies
+        timeout-minutes: 2
         run: bun install --frozen-lockfile
       - name: Recover checkpoint and prepare one private edition
         id: pilot
+        timeout-minutes: 8
         run: node scripts/card/private-pilot.mjs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -44,6 +48,7 @@ jobs:
           CARD_PILOT_START_DATE: ${{ vars.CARD_PILOT_START_DATE }}
       - name: Store private result and checkpoint
         if: steps.pilot.outputs.artifact != ''
+        timeout-minutes: 1
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ steps.pilot.outputs.artifact }}

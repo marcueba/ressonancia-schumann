@@ -62,6 +62,9 @@ jobs:
         run: npm run lint
       - name: Regression tests
         run: npm test
+      - name: Render card formats in Chromium without external data
+        timeout-minutes: 2
+        run: node scripts/card/ci-render-smoke.mjs
       - name: Full build including prerender
         run: npm run build
       - name: Validate generated server and routes
@@ -95,11 +98,11 @@ jobs:
           console.log('13 static routes validated, with no simulated data markers or transient errors.');
           NODE
       - name: Upload validation evidence
-        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: recovery-linux-validation
           path: |
             dist/public
-            validation-evidence
+            validation-evidence/historico-*.png
+            validation-evidence/indice-*.png
           retention-days: 7

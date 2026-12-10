@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { artifactName, githubPrivateArchive, pilotDates, preparePrivateSlot } from '../scripts/card/private-pilot.mjs';
-import { shareFilename } from '../scripts/card/share-image.mjs';
+import { observationIdentity, sourceNames } from '../scripts/card/daily-inputs.mjs';
+import { sha256 } from '../scripts/card/dados.mjs';
+import { renderShareImage, shareFilename } from '../scripts/card/share-image.mjs';
 
 const start = '2026-12-09';
 const firstClock = '2026-12-09T10:00:00.000Z';
@@ -33,7 +35,13 @@ async function renderFixture({ archive }: { archive: string }) {
   delete snapshot.canonical;
   for (const asset of Object.values<{ publicUrl?: string }>(snapshot.assets)) delete asset.publicUrl;
   delete snapshot.sharingImages[0].publicUrl;
-  const report = { state: 'candidate', date: start, editionId: snapshot.id, asOf: firstClock, publication: { allowed: false } };
+  const report = {
+    state: 'candidate', date: start, editionId: snapshot.id, asOf: firstClock, publication: { allowed: false },
+    sources: snapshot.spectrograms,
+    watermarks: Object.fromEntries(sourceNames.map(name => [name, {
+      observedAt: snapshot.data[name].observedAt, sha256: observationIdentity(name, snapshot.data[name]),
+    }])),
+  };
   await writeFile(join(slot, 'report.json'), JSON.stringify(report));
   await writeFile(join(edition, 'preview.json'), JSON.stringify(snapshot));
   for (const file of ['card.png', 'og.png', shareFilename(snapshot.sharingImages[0].sha256)]) {
@@ -82,6 +90,10 @@ test('artefato privado carrega a candidata anterior por bloqueios e reaproveita 
     /Checkpoint anterior ausente/);
 
   archives.set(second.artifact!, secondOutput);
+  archives.delete(first.artifact!);
+  await assert.rejects(preparePrivateSlot({ ...opts, now: '2026-12-11T10:00:00Z', output: join(root, 'lost-original') }, backend),
+    /Artefato original da candidata indisponível/);
+  archives.set(first.artifact!, opts.output);
   const resumed = await preparePrivateSlot({ ...opts, now: '2026-12-11T10:00:00Z', output: join(root, 'third-good') }, backend, async ({ archive }) => {
     assert.deepEqual(await readdir(archive), [start]);
     return { state: 'unchanged', date: '2026-12-11', publication: { allowed: false } };
@@ -116,25 +128,71 @@ test('ausência de histórico e mudanças de visibilidade interrompem a execuç�
   assert.equal(report.issues[0].code, 'private_capture_unavailable');
 });
 
+test('restauração rejeita marcadores NOAA ausentes mesmo com os hashes de envelope atualizados', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'schumann-pilot-marks-test-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const archives = new Map<string, string>();
+  const backend = testBackend(archives);
+  const output = join(root, 'first');
+  const opts = { start, now: firstClock, output, capture: '/teste', workspace: process.cwd() };
+  const first = await preparePrivateSlot(opts, backend, renderFixture);
+  archives.set(first.artifact!, output);
+  const reportPath = join(output, start, 'report.json');
+  const checkpointPath = join(output, 'checkpoint.json');
+  const report = JSON.parse(await readFile(reportPath, 'utf8'));
+  delete report.watermarks;
+  const bytes = Buffer.from(JSON.stringify(report));
+  await writeFile(reportPath, bytes);
+  const checkpoint = JSON.parse(await readFile(checkpointPath, 'utf8'));
+  checkpoint.candidate.reportSha256 = sha256(bytes);
+  await writeFile(checkpointPath, JSON.stringify(checkpoint));
+  await assert.rejects(preparePrivateSlot({ ...opts, now: nextClock, output: join(root, 'second') }, backend,
+    async () => assert.fail('nenhuma coleta sem os marcadores')), /Marcadores NOAA incompletos/);
+});
+
+test('pacote com arquivos individualmente pequenos não ultrapassa o limite de restauração', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'schumann-pilot-size-test-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const archives = new Map<string, string>();
+  const backend = testBackend(archives);
+  const output = join(root, 'first');
+  const opts = { start, now: firstClock, output, capture: '/teste', workspace: process.cwd() };
+  const first = await preparePrivateSlot(opts, backend, renderFixture);
+  archives.set(first.artifact!, output);
+  const folder = join(output, start, 'edition');
+  for (const file of ['card.png', 'og.png', shareFilename(source.sharingImages[0].sha256)]) {
+    await truncate(join(folder, file), 2_600_000);
+  }
+  await assert.rejects(preparePrivateSlot({ ...opts, now: nextClock, output: join(root, 'second') }, backend), /limite de armazenamento/);
+});
+
+test('miniatura privada mostra o período arquivado sem alterar a saída de compartilhamento existente', () => {
+  const tomsk = { src: 'data:image/jpeg;base64,/9k=', axisLabel: '22 a 24/11/2026' };
+  assert.match(renderShareImage(tomsk, true), /Imagem de arquivo · 22 a 24\/11\/2026/);
+  assert.match(renderShareImage(tomsk), /<span>Imagem de arquivo<\/span>/);
+  assert.throws(() => renderShareImage({ ...tomsk, axisLabel: '<script>' }, true));
+});
+
 test('restauração rejeita repositório público e artefatos de outro workflow ou duplicados', async () => {
   const name = artifactName(start, start);
   const repository = 'marcueba/pilot-test';
-  const repo = { id: 100, private: true, visibility: 'private', default_branch: 'main' };
+  const repo = { id: 100, private: true, visibility: 'private', fork: false, default_branch: 'main' };
   const artifact = { name, expired: false, size_in_bytes: 200, workflow_run: { id: 1000 } };
-  const run = { path: '.github/workflows/card-private-pilot.yml', repository: { id: 100 }, head_repository: { id: 100 },
+  const run = { id: 1000, run_attempt: 1, path: '.github/workflows/card-private-pilot.yml', repository: { id: 100 }, head_repository: { id: 100 },
     head_branch: 'main', status: 'completed', conclusion: 'success', event: 'workflow_dispatch' };
   const make = (owner = repo, artifacts = [artifact], origin = run) => githubPrivateArchive({
     repository, ref: 'refs/heads/main', token: undefined,
     call: async ([method, path]: string[]) => {
       assert.equal(method, 'api');
       if (path.includes('/actions/artifacts?')) return JSON.stringify({ artifacts, total_count: artifacts.length });
-      if (path.endsWith('/actions/runs/1000')) return JSON.stringify(origin);
+      if (path.endsWith('/actions/runs/1000/attempts/1')) return JSON.stringify(origin);
       assert.equal(path, 'repos/' + repository);
       return JSON.stringify(owner);
     },
   });
   const publicRepo = make({ ...repo, private: false, visibility: 'public' });
   await assert.rejects(publicRepo.assertPrivate(), /privado/);
+  await assert.rejects(make({ ...repo, fork: true }).assertPrivate(), /independente/);
   assert.throws(() => githubPrivateArchive({ repository: 'marcueba/ressonancia-schumann', ref: 'refs/heads/main',
     token: undefined, call: async () => assert.fail('a produção não deve ser consultada') }), /produção/);
   const good = make();
@@ -146,6 +204,12 @@ test('restauração rejeita repositório público e artefatos de outro workflow 
   const other = make(repo, [artifact], { ...run, path: '.github/workflows/schumann-cron.yml' });
   await other.assertPrivate();
   await assert.rejects(other.find(name), /Origem do checkpoint/);
+  for (const origin of [{ ...run, id: 999 }, { ...run, run_attempt: 2 }, { ...run, repository: { id: 200 } },
+    { ...run, head_branch: 'review' }, { ...run, conclusion: 'failure' }]) {
+    const unverified = make(repo, [artifact], origin);
+    await unverified.assertPrivate();
+    await assert.rejects(unverified.find(name), /Origem do checkpoint/);
+  }
   const expired = make(repo, [{ ...artifact, expired: true }]);
   await expired.assertPrivate();
   await assert.rejects(expired.find(name), /expirado/);
@@ -171,7 +235,7 @@ test('entrada privada usa somente os dois anexos revisados e rejeita tamanho div
         return JSON.stringify({ assets: [{ name: 'tomsk.jpg', state: 'uploaded', size },
           { name: 'coleta.json', state: 'uploaded', size: 2 }] });
       }
-      return JSON.stringify({ id: 100, private: true, visibility: 'private', default_branch: 'main' });
+      return JSON.stringify({ id: 100, private: true, visibility: 'private', fork: false, default_branch: 'main' });
     },
   });
   await archive.assertPrivate();
@@ -187,6 +251,9 @@ test('workflow tem controle de privacidade, retenção e concorrência e nasce s
   assert.match(yaml, /on:\s+workflow_dispatch:/);
   assert.doesNotMatch(yaml, /^\s*(schedule|pull_request|push):/m);
   assert.match(yaml, /github\.event\.repository\.private == true/);
+  assert.match(yaml, /github\.event\.repository\.fork == false/);
+  assert.match(yaml, /github\.run_attempt == 1/);
+  for (const limit of [12, 8, 2, 1]) assert.match(yaml, new RegExp(`timeout-minutes: ${limit}$`, 'm'));
   for (const gate of ['CARD_PILOT_ENABLED', 'CARD_PILOT_RIGHTS_CONFIRMED', 'CARD_PILOT_NOTIFICATIONS_OFF']) {
     assert.match(yaml, new RegExp(`vars\\.${gate} == 'true'`));
   }
