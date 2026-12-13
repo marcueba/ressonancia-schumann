@@ -15,6 +15,7 @@ async function start(prerender: boolean) {
   await fs.writeFile(path.join(dir, 'artigos.html'), 'índice editorial');
   await fs.writeFile(path.join(dir, 'artigos', 'o-que-e-ressonancia-schumann.html'), 'artigo');
   await fs.writeFile(path.join(dir, '404.html'), 'não encontrada');
+  await fs.writeFile(path.join(dir, 'app.css'), 'body {}');
   const app = express();
   installStaticPages(app, dir, prerender);
   const server = app.listen(0, '127.0.0.1');
@@ -27,14 +28,40 @@ async function start(prerender: boolean) {
 test('editorial routes take precedence over directories and retain a real 404', async () => {
   const server = await start(false);
   try {
-    for (const [route, body] of [['/indice', 'ERI em desenvolvimento'], ['/artigos', 'índice editorial'], ['/artigos/', 'índice editorial'], ['/artigos/o-que-e-ressonancia-schumann', 'artigo']]) {
+    for (const [route, body] of [['/indice', 'ERI em desenvolvimento'], ['/artigos', 'índice editorial'], ['/artigos/o-que-e-ressonancia-schumann', 'artigo']]) {
       const res = await fetch(server.url + route, { redirect: 'manual' });
       assert.equal(res.status, 200, route);
       assert.equal(await res.text(), body, route);
     }
-    const missing = await fetch(server.url + '/nao-existe');
-    assert.equal(missing.status, 404);
-    assert.equal(await missing.text(), 'não encontrada');
+    for (const route of ['/404', '/404.html', '/404%2Ehtml', '/nao-existe']) {
+      const missing = await fetch(server.url + route, { redirect: 'manual' });
+      assert.equal(missing.status, 404, route);
+      assert.equal(await missing.text(), 'não encontrada', route);
+    }
+    const stylesheet = await fetch(server.url + '/app.css', { redirect: 'manual' });
+    assert.equal(stylesheet.status, 200);
+    assert.match(stylesheet.headers.get('content-type') ?? '', /^text\/css\b/);
+    assert.equal(await stylesheet.text(), 'body {}');
+  } finally { await server.close(); }
+});
+
+test('editorial aliases redirect permanently to canonical paths and preserve the original query', async () => {
+  const server = await start(false);
+  try {
+    const query = '?origin=seo%2Fmobile&range=90d&origin=a+b';
+    const aliases = [
+      ['/index.html', '/'], ['/artigos/', '/artigos'], ['/indice.html', '/indice'],
+      ['/artigos/o-que-e-ressonancia-schumann.html', '/artigos/o-que-e-ressonancia-schumann'],
+      ['/artigos%2Ehtml', '/artigos'],
+    ];
+    for (const method of ['GET', 'HEAD']) {
+      for (const [alias, canonical] of aliases) {
+        const response = await fetch(server.url + alias + query, { method, redirect: 'manual' });
+        assert.equal(response.status, 301, `${method} ${alias}`);
+        assert.equal(response.headers.get('location'), canonical + query, alias);
+        await response.text();
+      }
+    }
   } finally { await server.close(); }
 });
 
@@ -47,6 +74,7 @@ test('prerender keeps the shell immutable when Home is replaced, and only allows
       assert.equal(res.status, 200);
       assert.equal(await res.text(), 'original shell');
     }
+    assert.equal((await fetch(server.url + '/404.html')).status, 404);
     assert.equal((await fetch(server.url + '/nao-existe')).status, 404);
   } finally { await server.close(); }
 });

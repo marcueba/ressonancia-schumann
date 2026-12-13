@@ -190,8 +190,9 @@ export function useSEO({ title, description, path, noindex, isArticle, articleDa
       // 404 or no path
       updateJsonLd('jsonld-website', null);
       updateJsonLd('jsonld-webpage', null);
+      updateJsonLd('jsonld-article', null);
       updateJsonLd('jsonld-breadcrumb', null);
     }
 
-  }, [title, description, path, noindex]);
+  }, [title, description, path, noindex, isArticle, articleDate, image]);
 }

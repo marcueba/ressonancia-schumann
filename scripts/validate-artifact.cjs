@@ -86,6 +86,10 @@ async function checkPublicArtifact() {
     else assert.ok(html.includes(`href="https://ressonanciaschumann.com${route}"`), route);
     const initialMain = html.match(/<main[\s>][\s\S]*?<\/main>/i)?.[0];
     assert.ok(initialMain, route);
+    const h1Count = [...initialMain.matchAll(/<h1[\s>]/gi)].length;
+    assert.equal(h1Count, 1, `${route} must have one prerendered main heading`);
+    if (route === '/solar') assert.match(initialMain, /a atividade solar e o clima espacial influenciam/i, route);
+    if (route === '/geomagnetica') assert.match(initialMain, /indicador global da atividade magnética da Terra/i, route);
     assert.doesNotMatch(initialMain, /role="alert"|dados (?:simulados|ilustrativos)|prerender_data_unavailable|falha ao consultar|não foi possível (?:consultar|atualizar)|espectrograma Tomsk temporariamente indisponível/i, route);
   }
   console.log('13 prerendered routes served with the expected status and no transient errors.');

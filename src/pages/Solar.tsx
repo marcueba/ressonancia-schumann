@@ -5,7 +5,7 @@ import { dataProvider } from '../data/dataProvider';
 import { SolarData } from '../types';
 import { Card } from '../components/ui/Card';
 import { XRayChart } from '../components/XRayChart';
-import { Sun } from 'lucide-react';
+import { LoaderCircle, Sun } from 'lucide-react';
 import { formatNoaaObservationTime } from '../utils/observationTime';
 import { isPositiveFlux } from '../utils/xrayData';
 import { SolarProductNote } from '../components/SolarProductNote';
@@ -23,6 +23,23 @@ function productFailure(value: unknown): string {
 export function Solar() {
   useSEO({ title: "Atividade Solar Hoje | Vento Solar, Bz, F10.7 e Raios X", description: "Acompanhe a atividade solar atual. Monitoramento do vento solar, campo magnético interplanetário (Bz), fluxo solar F10.7 e erupções de Raios X (GOES).", path: "/solar" });
 
+  return (
+    <div className="min-w-0 space-y-6 animate-in fade-in duration-700 [overflow-wrap:anywhere]">
+      <div className="mb-8">
+        <h1 className="text-3xl font-light tracking-wide text-text-main mb-2">Atividade Solar</h1>
+        <p className="text-text-muted max-w-3xl leading-relaxed">
+          A atividade solar e o clima espacial influenciam o ambiente eletromagnético e ionosférico da Terra. Esses dados são apresentados aqui como contexto para a análise das condições geofísicas, não como uma observação direta da Ressonância de Schumann.
+        </p>
+        <div className="mt-4">
+          <Link to="/geomagnetica" className="text-gold hover:text-gold-muted text-sm uppercase tracking-widest">→ Ver Atividade Geomagnética (Kp)</Link>
+        </div>
+      </div>
+      <SolarObservations />
+    </div>
+  );
+}
+
+function SolarObservations() {
   const [data, setData] = useState<SolarData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -44,28 +61,17 @@ export function Solar() {
   }, []);
 
   if (isLoading) {
-    return <div className="p-8 text-text-muted">Carregando...</div>;
+    return <div role="status" aria-label="Consultando a atividade solar da NOAA" className="p-8 text-text-muted">
+      <LoaderCircle className="h-5 w-5 motion-safe:animate-spin" aria-hidden="true" />
+    </div>;
   }
-
-  if (error || !data) {
-    return <div className="p-8 text-rose-400">Não foi possível atualizar os dados neste momento.</div>;
-  }
+  if (error || !data) return <div className="p-8 text-rose-400">Não foi possível atualizar os dados neste momento.</div>;
 
   const regionsPartial = data.productMetadata?.regions?.state === 'partial';
   const flareAbsent = data.productMetadata?.flares?.state === 'absent';
 
   return (
-    <div className="min-w-0 space-y-6 animate-in fade-in duration-700 [overflow-wrap:anywhere]">
-      <div className="mb-8">
-        <h1 className="text-3xl font-light tracking-wide text-text-main mb-2">Atividade Solar</h1>
-        <p className="text-text-muted max-w-3xl leading-relaxed">
-          A atividade solar e o clima espacial influenciam o ambiente eletromagnético e ionosférico da Terra. Esses dados são apresentados aqui como contexto para a análise das condições geofísicas, não como uma observação direta da Ressonância de Schumann.
-        </p>
-        <div className="mt-4">
-          <Link to="/geomagnetica" className="text-gold hover:text-gold-muted text-sm uppercase tracking-widest">→ Ver Atividade Geomagnética (Kp)</Link>
-        </div>
-      </div>
-
+    <>
       {data.productErrors && Object.keys(data.productErrors).length > 0 && (
         <div role="status" className="text-sm text-text-muted border border-border rounded-lg p-4">
           <p>Há produtos NOAA parciais ou indisponíveis; os valores válidos continuam apresentados.</p>
@@ -179,6 +185,6 @@ export function Solar() {
           Os dados solares apresentados nesta página são contexto de atividade solar. Não constituem observações diretas da Ressonância de Schumann.
         </p>
       </div>
-    </div>
+    </>
   );
 }
