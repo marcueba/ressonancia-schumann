@@ -92,8 +92,9 @@ export async function readDailyCandidate(folder) {
     const observation = snapshot.data[source];
     const expected = observationIdentity(source, observation);
     assert.ok(mark && ((mark.observedAt === null && mark.sha256 === null) ||
-      (absolute(mark.observedAt) === mark.observedAt && typeof mark.observedAt === 'string' &&
-        mark.observedAt <= report.asOf && /^[a-f0-9]{64}$/.test(mark.sha256))), 'Marcador NOAA inválido.');
+      (typeof mark.observedAt === 'string' && absolute(mark.observedAt) === mark.observedAt &&
+        mark.observedAt <= report.asOf && typeof mark.sha256 === 'string' && /^[a-f0-9]{64}$/.test(mark.sha256))),
+    'Marcador NOAA inválido.');
     if (expected) assert.deepEqual(mark, { observedAt: observation.observedAt, sha256: expected }, 'Marcador diverge da observação.');
   }
   const original = ({ state, sameHashAsPrevious, ...record }) => record;
@@ -257,7 +258,7 @@ export async function runDaily(options, { run = runScript, loadGraphics = loadSp
     }
 
     const slot = join(temporary, 'slot');
-    await mkdir(slot);
+    await mkdir(slot, { mode: 0o700 });
     const workEdition = join(slot, 'edition');
     await rename(edition, workEdition);
     const assets = Object.fromEntries(Object.entries(snapshot.assets).map(([kind, asset]) => [kind, privateAsset(asset)]));
