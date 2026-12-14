@@ -86,6 +86,20 @@ async function savedSlot(folder) {
   assert.equal(snapshot.generatedAt, report.asOf);
   const { localPreview, ...verified } = snapshot;
   assertPublicEdition(verified);
+  assert.deepEqual(Object.keys(report.watermarks ?? {}).sort(), [...sourceNames].sort(), 'Marcadores NOAA incompletos.');
+  for (const source of sourceNames) {
+    const mark = report.watermarks[source];
+    const observation = snapshot.data[source];
+    const expected = observationIdentity(source, observation);
+    assert.ok(mark && ((mark.observedAt === null && mark.sha256 === null) ||
+      (typeof mark.observedAt === 'string' && absolute(mark.observedAt) === mark.observedAt &&
+        mark.observedAt <= report.asOf && typeof mark.sha256 === 'string' && /^[a-f0-9]{64}$/.test(mark.sha256))),
+    'Marcador NOAA inválido.');
+    if (expected) assert.deepEqual(mark, { observedAt: observation.observedAt, sha256: expected }, 'Marcador diverge da observação.');
+  }
+  const original = ({ state, sameHashAsPrevious, ...record }) => record;
+  assert.deepEqual(original(report.sources.tomsk), snapshot.spectrograms.tomsk, 'Origem Tomsk divergente.');
+  assert.deepEqual(report.sources.bgs.map(original), snapshot.spectrograms.bgs, 'Origem BGS divergente.');
   await verifyImages(join(folder, 'edition'), snapshot);
   return report;
 }
@@ -242,7 +256,7 @@ export async function runDaily(options, { run = runScript, loadGraphics = loadSp
     }
 
     const slot = join(temporary, 'slot');
-    await mkdir(slot);
+    await mkdir(slot, { mode: 0o700 });
     const workEdition = join(slot, 'edition');
     await rename(edition, workEdition);
     const assets = Object.fromEntries(Object.entries(snapshot.assets).map(([kind, asset]) => [kind, privateAsset(asset)]));

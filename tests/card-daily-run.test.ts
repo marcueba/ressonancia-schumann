@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -150,6 +150,59 @@ test('execuções concorrentes fecham um slot e um artefato corrompido bloqueia 
   const blocked = await start();
   assert.equal(blocked.state, 'blocked');
   assert.ok(blocked.issues.some(entry => entry.code === 'invalid_saved_slot'));
+});
+
+test('relatório com marcadores NOAA ou proveniência divergentes bloqueia a reutilização e a edição seguinte', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'schumann-daily-test-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const source = join(root, 'samples');
+  const output = join(root, 'archive');
+  const firstDay = '2026-12-09T10:00:00Z';
+  const nextDay = '2026-12-10T10:00:00Z';
+  await samplesAt(source, firstDay);
+  const original = await runDaily(options(output, source, firstDay), { run: renderFixture, loadGraphics });
+  assert.equal(original.state, 'candidate');
+  const reportPath = join(original.directory, 'report.json');
+  const report = await read(reportPath);
+  const changes = [
+    { ...report, watermarks: undefined },
+    { ...report, watermarks: { ...report.watermarks, solar: { ...report.watermarks.solar, sha256: '0'.repeat(64) } } },
+    { ...report, sources: { ...report.sources, tomsk: { ...report.sources.tomsk, sha256: '0'.repeat(64) } } },
+    { ...report, sources: { ...report.sources, bgs: report.sources.bgs.slice(1) } },
+  ];
+  let calls = 0;
+  const shouldNotLoadOrRender = async () => {
+    calls++;
+    throw new Error('O executor precisa bloquear antes de consultar ou compor.');
+  };
+  const dependencies = { run: shouldNotLoadOrRender, loadGraphics: shouldNotLoadOrRender };
+  for (const changed of changes) {
+    await put(reportPath, changed);
+    const repeat = await runDaily(options(output, source, firstDay), dependencies);
+    assert.equal(repeat.state, 'blocked');
+    assert.ok(repeat.issues.some(issue => issue.code === 'invalid_saved_slot'));
+    const next = await runDaily(options(output, source, nextDay), dependencies);
+    assert.equal(next.state, 'blocked');
+    assert.ok(next.issues.some(issue => issue.code === 'invalid_previous_edition'));
+    assert.deepEqual(await read(reportPath), JSON.parse(JSON.stringify(changed)));
+  }
+  assert.equal(calls, 0);
+  assert.ok(!(await readdir(output)).includes('2026-12-10'));
+});
+
+test('candidata permanece restrita ao proprietário sob uma raiz existente de modo 0755', { skip: process.platform === 'win32' }, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'schumann-daily-test-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const source = join(root, 'samples');
+  const output = join(root, 'archive');
+  const asOf = '2026-12-09T10:00:00Z';
+  await mkdir(output);
+  await chmod(output, 0o755);
+  await samplesAt(source, asOf);
+  const report = await runDaily(options(output, source, asOf), { run: renderFixture, loadGraphics });
+  assert.equal(report.state, 'candidate');
+  assert.equal((await stat(report.directory)).mode & 0o777, 0o700);
+  assert.equal((await stat(output)).mode & 0o777, 0o755);
 });
 
 test('recusa captura inválida e destino dentro do checkout', async t => {

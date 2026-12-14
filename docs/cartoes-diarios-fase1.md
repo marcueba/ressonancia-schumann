@@ -1,10 +1,10 @@
 # SCHUMANN · Fase 1 do cartão diário
 
-A Fase 1 prepara edições privadas para revisão. A origem do cartão público, o coletor ELF, os agendamentos existentes e o Health Check Path ficam fora do procedimento. A execução usa os templates do cartão, as APIs públicas do SCHUMANN e a sonda do monitoramento já versionada.
+A Fase 1 prepara edições privadas para revisão. A origem do cartão público, o coletor ELF, os agendamentos existentes e o Health Check Path ficam fora do procedimento. O executor usa os templates do cartão, as APIs públicas do SCHUMANN e o navegador da máquina que roda a tarefa.
 
 ## Executar e conferir
 
-Use Node compatível com o projeto, a instalação congelada e o Chrome ou Chromium já previsto no gerador. Escolha um diretório privado fora do checkout e das raízes estáticas. Aponte para a pasta da captura Tomsk revisada, com o JPEG e seu recibo de coleta.
+Use Node compatível com o projeto, a instalação congelada e o Chrome ou Chromium já previsto no gerador. Escolha uma pasta dedicada fora de checkouts e das raízes estáticas. Use permissão 0700 para a raiz. Novas pastas de edição também são criadas com 0700 em sistemas POSIX. Confira as permissões de edições de ensaios anteriores antes de reutilizá-las. Aponte para a pasta da captura Tomsk revisada, com o JPEG e seu recibo de coleta.
 
 ```sh
 node scripts/card/daily.mjs \
@@ -26,7 +26,7 @@ A data do slot em `America/Sao_Paulo` determina a pasta privada `YYYY-MM-DD`. Co
 
 - `candidate` indica uma edição disponível para revisão privada.
 - `blocked` indica um impedimento registrado. Confira a causa no relatório e preserve o último material verificado.
-- `unchanged` indica observações já vistas. Uma tentativa nova pode voltar a consultar depois. Um slot concluído é devolvido como `candidate` com `reused: true` após nova conferência dos arquivos. Use entradas isoladas para avaliar uma falha.
+- `unchanged` indica observações já vistas. Uma tentativa nova pode voltar a consultar depois. Um slot concluído é devolvido como `candidate` com `reused: true` após conferir os arquivos, a proveniência das imagens e os marcadores NOAA. Se um relatório ou arquivo anterior estiver inválido, preserve o material e investigue antes de retomar. A rotina bloqueia a tentativa em vez de descartar os marcadores ou gerar uma nova edição com a mesma observação. Use entradas isoladas para avaliar uma falha.
 
 Conserve a captura SOS-70 revisada e seu hash. A autorização para o site e o cartão com atribuição foi reportada pelo responsável. O eixo do JPEG documenta o período mostrado. O horário observacional segue desconhecido. Os dois canais BGS são cópias arquivadas com data e hashes verificados e crédito British Geological Survey © UKRI 2026, sob uso não comercial. Os painéis NOAA registram os horários próprios de cada produto. A amplitude ELF está fora do cartão.
 
