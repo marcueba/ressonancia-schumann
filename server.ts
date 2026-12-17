@@ -14,7 +14,7 @@ import { getERIState } from "./server/services/eri";
 import { createHistoryHandler } from "./server/services/history";
 import { serveTomskSpectrogram } from "./server/services/spectrogram";
 import { createBgsSpectrogramService } from "./server/services/bgs-spectrogram";
-import { createSitemapHandler } from "./server/services/sitemap";
+import { createRobotsHandler, createSitemapHandler } from "./server/services/sitemap";
 import { createStationService } from "./server/services/stations";
 
 dotenv.config();
@@ -235,10 +235,7 @@ async function startServer() {
     }
   });
 
-  app.get("/robots.txt", (req, res) => {
-    res.type('text/plain');
-    res.send("User-agent: *\nAllow: /\n\nSitemap: https://ressonanciaschumann.com/sitemap.xml");
-  });
+  app.get("/robots.txt", createRobotsHandler());
 
   app.get("/sitemap.xml", createSitemapHandler());
 
