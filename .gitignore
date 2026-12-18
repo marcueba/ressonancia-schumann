@@ -6,3 +6,8 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Pastas locais de trabalho
+historico-chatgpt/
+.claude/
+.local/
