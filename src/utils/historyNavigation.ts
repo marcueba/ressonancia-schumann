@@ -36,6 +36,7 @@ function recordTime(record: unknown): number | null {
   // Metadata is rendered by the existing chart; never accept arbitrary objects as text.
   if (![row.quality, row.sourceType, row.processor].every(value => value == null || typeof value === 'string')) return null;
   if (row.derivedFromImage != null && typeof row.derivedFromImage !== 'boolean') return null;
+  if (row.timestampIsEstimated != null && typeof row.timestampIsEstimated !== 'boolean') return null;
   return date.getTime();
 }
 

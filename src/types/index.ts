@@ -135,5 +135,7 @@ export interface HistoricalDataPoint {
   quality: string;
   sourceType: string;
   derivedFromImage: boolean;
+  /** true when the time is an estimate (source update minus delay), not a source-reported time. */
+  timestampIsEstimated?: boolean;
   processor: string;
 }
