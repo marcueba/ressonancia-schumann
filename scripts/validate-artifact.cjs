@@ -39,16 +39,20 @@ function readArtifact(pathname, method = 'GET', headers = {}) {
 }
 
 async function checkHealthEndpoint() {
-  const body = Buffer.from('{"status":"ok"}');
+  // Liveness stays 200 whatever the data freshness; the body names any late source.
+  const get = await readArtifact('/healthz', 'GET', { 'If-None-Match': '*' });
+  const status = JSON.parse(get.body.toString('utf8')).status;
+  assert.ok(['ok', 'atrasado'].includes(status), 'healthz status');
   for (const method of ['GET', 'HEAD']) {
-    const response = await readArtifact('/healthz', method, { 'If-None-Match': '*' });
+    const response = method === 'GET' ? get : await readArtifact('/healthz', method, { 'If-None-Match': '*' });
     assert.equal(response.status, 200, method);
     assert.equal(response.headers['cache-control'], 'no-store', method);
     assert.equal(response.headers['content-type'], 'application/json; charset=utf-8', method);
     assert.equal(response.headers['x-content-type-options'], 'nosniff', method);
-    assert.equal(Number(response.headers['content-length']), body.length, method);
-    assert.ok(response.body.equals(method === 'GET' ? body : Buffer.alloc(0)), method);
+    if (method === 'HEAD') assert.equal(response.body.length, 0, method);
   }
+  const dados = await readArtifact('/healthz/dados', 'GET');
+  assert.ok([200, 503].includes(dados.status), 'healthz/dados status');
   console.log('GET and HEAD /healthz returned 200 JSON with no-store and external fetch blocked.');
 }
 
