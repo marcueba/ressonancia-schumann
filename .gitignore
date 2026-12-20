@@ -11,3 +11,6 @@ coverage/
 historico-chatgpt/
 .claude/
 .local/
+
+# Ambiente Python local (não versionar)
+venv/
