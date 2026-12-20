@@ -67,9 +67,11 @@ test('compact history distinguishes loading, access failure, empty period and re
 });
 
 test('compact charts keep explicit units, true intervals and absent history instead of decorative curves', () => {
-  for (const component of [createElement(LinearTrendChart, { data: [], label: 'Bz', unit: 'nT' }), createElement(XRayChart, { data: [], compact: true }), createElement(KpChart, { data: [], compact: true })]) {
-    assert.match(renderToStaticMarkup(component), /Histórico indisponível/);
+  // On the overview an empty series leaves the chart out (no "indisponível" placeholder).
+  for (const component of [createElement(LinearTrendChart, { data: [], label: 'Bz', unit: 'nT', compact: true }), createElement(XRayChart, { data: [], compact: true }), createElement(KpChart, { data: [], compact: true })]) {
+    assert.equal(renderToStaticMarkup(component), '');
   }
+  assert.match(renderToStaticMarkup(createElement(LinearTrendChart, { data: [], label: 'Bz', unit: 'nT', compact: false })), /Histórico indisponível/, 'full-size charts keep their explanation');
   const xray = renderToStaticMarkup(createElement(XRayChart, { compact: true, data: [{ time_tag: '2026-11-15T12:00:00Z', flux: 1e-6, energy: '0.1-0.8nm', satellite: 18 }] }));
   assert.match(xray, /data-xray-scale="log"/);
   assert.match(xray, /W\/m²/);

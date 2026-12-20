@@ -13,6 +13,7 @@ interface LinearTrendChartProps {
 export function LinearTrendChart({ data, unit, label, color = '#67e8dc', compact = true }: LinearTrendChartProps) {
   const points = prepareLinearTrend(data);
   const validCount = points.filter(point => point.value !== null).length;
+  if (!validCount && compact) return null; // overview: no empty-chart placeholder
   if (!validCount) return <div className={compact ? 'flex h-[100px] items-center justify-center text-xs text-text-muted' : 'flex h-64 items-center justify-center text-sm text-text-muted'}>Histórico indisponível</div>;
   const first = points[0].time, last = points[points.length - 1].time;
   return <div className="min-w-0" data-trend-unit={unit}>

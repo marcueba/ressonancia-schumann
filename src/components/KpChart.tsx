@@ -59,6 +59,7 @@ const CustomTooltip = ({ active, payload }: { active?: boolean; payload?: { payl
 
 export function KpChart({ data, compact = false }: KpChartProps) {
   const points = prepareKpChart(data || []);
+  if (!points.length && compact) return null; // overview: no empty-chart placeholder
   if (!points.length) {
     return (
       <div className={`${compact ? 'h-[155px]' : 'h-64 border border-border/50 rounded-lg bg-surface-hover/10'} flex items-center justify-center`}>

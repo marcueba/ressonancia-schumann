@@ -43,7 +43,7 @@ export function OverviewSpectrogramsView({ state, imageStates = {}, onImageLoad,
           </>}
         <TomskUpdateNotice {...tomsk} />
         <figcaption className="space-y-1 text-xs leading-snug text-text-muted">
-          <p>Imagem de referência · Horário da imagem não informado.</p>
+          <p>Imagem de referência · datas no eixo da própria imagem.</p>
           <a href="https://sos70.ru/provider.php?file=shm.jpg" target="_blank" rel="noopener noreferrer" className={`inline-block text-primary underline decoration-primary/40 underline-offset-2 ${FOCUS}`}>Fonte Tomsk / SOS-70</a>
         </figcaption>
       </figure>

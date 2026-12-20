@@ -29,7 +29,7 @@ export function SchumannOverview({ data, loading, children }: { data: CurrentRes
     </div>
     {data && <div className="pt-3 border-t border-border space-y-2 mt-auto">
       <SchumannTimes data={data} zone="America/Sao_Paulo" />
-      <p className="text-xs text-text-muted">{data.source || 'Fonte não informada'}{data.source_type === 'derived_spectrogram' ? ' · Derivado de espectrograma' : ''}</p>
+      {data.source && <p className="text-xs text-text-muted">{data.source}{data.source_type === 'derived_spectrogram' ? ' · Derivado de espectrograma' : ''}</p>}
     </div>}
     <Link to="/atual" className="text-sm text-primary mt-4 self-start rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">Abrir painel Schumann</Link>
     {children}

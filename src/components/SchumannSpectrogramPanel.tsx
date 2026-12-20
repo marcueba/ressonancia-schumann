@@ -113,9 +113,9 @@ export function SchumannSpectrogramPanel({ currentF1, currentF2, currentF3, time
               <span className="text-text-muted">Processamento:</span>
               <span className="min-w-0 break-words font-medium text-text-main">Externo</span>
             </div>
-            {hasFrequencies && <div className="text-xs flex flex-col gap-1">
-              <span className="text-text-muted">{timestamp ? 'Horário estimado da leitura derivada:' : 'Horário da medição não informado pela fonte.'}</span>
-              {timestamp && <span className="font-medium text-primary">{timeStr}</span>}
+            {hasFrequencies && timestamp && <div className="text-xs flex flex-col gap-1">
+              <span className="text-text-muted">Horário estimado da leitura derivada:</span>
+              <span className="font-medium text-primary">{timeStr}</span>
             </div>}
             {sourceUpdatedAt && <div className="text-xs flex flex-col gap-1">
               <span className="text-text-muted">Atualização do documento da fonte:</span>

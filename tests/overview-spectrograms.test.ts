@@ -46,7 +46,7 @@ test('overview simultaneously presents two verified BGS images and panoramic Tom
     assert.match(figure, /object-contain/);
   }
   assert.match(html, /British Geological Survey © UKRI 2024/);
-  assert.match(html, /Horário da imagem não informado/);
+  assert.doesNotMatch(html, /não informad/i, 'nenhum campo "não informado"');
   const tomsk = /<button[^>]*aria-label="Ampliar esta imagem — Tomsk \/ SOS-70"[^>]*>(.*?)<\/button>/.exec(html)![1];
   assert.match(tomsk, /src="\/api\/spectrogram\/tomsk\?t=123"/);
   assert.match(tomsk, /object-contain/);

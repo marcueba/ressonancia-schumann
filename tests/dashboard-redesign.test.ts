@@ -67,7 +67,7 @@ test('overview shows independent loading, absent values and failed sources rathe
   const solar: SolarData = { solarFlux: null, sunspots: null, flares: null, timestamp: null, status: 'partial', dataSource: 'NOAA SWPC', bz: 0, bzTimestamp: '2026-09-15T01:00:00Z' };
   const partial = renderView({ solar, historyRange: '30d', geo: { currentKp: 0, history: [{ time_tag: '2026-09-15T00:00:00', kp: 0 }], recentKp: [], status: 'Calma', dataSource: 'NOAA SWPC' } });
   assert.match(partial, /href="\/historico\?range=30d"/);
-  assert.equal((partial.match(/Histórico indisponível/g) ?? []).length, 3);
+  assert.doesNotMatch(partial, /indisponível|não informad/i, 'what has no data leaves the overview');
   assert.match(partial, /15\/09\/2026, 01:00:00 UTC/);
   assert.match(partial, /15\/09\/2026, 00:00:00 UTC/);
   assert.doesNotMatch(partial, /Não foi possível consultar os dados solares|últimas 24 horas|NaN|undefined/);
