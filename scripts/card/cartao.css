@@ -186,3 +186,11 @@ footer p { font-size: 20px; color: var(--muted); margin: 5px 0 0; }
 [data-format="og"][data-spectrograms] footer { padding-top: 5px; }
 [data-format="og"][data-spectrograms] footer strong { font-size: 22px; }
 [data-format="og"][data-spectrograms] footer p { font-size: 15px; }
+
+/* Tomsk é o gráfico principal: no cartão vertical, o quadro de Tomsk e os do
+   BGS têm a mesma altura (antes, Tomsk ~296 px e cada BGS ~420 px). 296 px = altura de Tomsk na largura do cartão. */
+[data-format="vertical"][data-tomsk="image"] .spectrograms { grid-template-rows: auto auto; align-content: center; gap: 22px; }
+[data-format="vertical"][data-tomsk="image"] .bgs,
+[data-format="vertical"][data-tomsk="image"] .bgs-channel { grid-template-rows: auto auto; }
+[data-format="vertical"][data-tomsk="image"] .tomsk img,
+[data-format="vertical"][data-tomsk="image"] .bgs-channel img { height: 296px; width: 100%; object-fit: contain; object-position: center; }
