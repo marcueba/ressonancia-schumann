@@ -9,6 +9,7 @@ import { tomskProvider } from "./server/providers/SchumannProviders";
 import { noaaProvider } from "./server/providers/NoaaProvider";
 import { installStaticPages } from "./server/services/static-pages";
 import { installCardPages } from "./server/services/card-pages";
+import { createDailyCards } from "./server/services/daily-cards";
 import { sendHealth } from './server/services/healthz.mjs';
 import { createFreshnessMonitor } from './server/services/freshness.mjs';
 import { getERIState } from "./server/services/eri";
@@ -256,7 +257,7 @@ async function startServer() {
 
   app.get("/sitemap.xml", createSitemapHandler());
 
-  installCardPages(app, path.join(process.cwd(), 'dist', 'card-archive'));
+  installCardPages(app, path.join(process.cwd(), 'dist', 'card-archive'), createDailyCards());
 
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {

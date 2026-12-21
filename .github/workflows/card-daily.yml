@@ -4,6 +4,11 @@ name: Cartão diário
 # 11h30 UTC = 8h30 em Brasília: depois da imagem do BGS (cerca de 10h15 UTC) e de uma leitura de Tomsk.
 on:
   workflow_dispatch:
+    inputs:
+      publicar:
+        description: Publicar o cartão no site (sem marcar, só gera e guarda)
+        type: boolean
+        default: false
   # schedule:
   #   - cron: '30 11 * * *'
 
@@ -41,7 +46,14 @@ jobs:
           done
           echo "O material do dia não chegou: nenhum cartão foi gerado."
           exit 1
-      # O cartão fica guardado para conferência. Nada é publicado no site por este workflow.
+      # Só este passo recebe a chave de serviço. Em execução manual, só roda se "publicar" for marcado.
+      - name: Publicar o cartão no Supabase
+        if: github.event_name == 'schedule' || inputs.publicar
+        run: npm run --silent card:publish -- --archive="$RUNNER_TEMP/cartoes"
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      # Cópia para conferência, por 14 dias.
       - uses: actions/upload-artifact@v4
         if: always()
         with:

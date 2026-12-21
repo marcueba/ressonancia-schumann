@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { runDaily } from '../scripts/card/daily.mjs';
+import { publishCard } from '../scripts/card/publicar.mjs';
 import { inspectNoaaSamples } from '../scripts/card/daily-inputs.mjs';
 import { dimensions, origins, sha256, tomskCredit, tomskSource } from '../scripts/card/dados.mjs';
 import { shareFilename } from '../scripts/card/share-image.mjs';
@@ -240,4 +241,45 @@ test('sem a imagem do BGS ou a leitura de Tomsk do dia a rotina espera e não ge
   assert.equal((await runDaily(options(archive, source, asOf), { run, loadGraphics: async () => yesterday })).state, 'blocked');
   assert.equal(calls, 0, 'uma imagem de outro dia nunca vira cartão');
   assert.equal((await runDaily(options(archive, source, asOf), { run, loadGraphics })).state, 'candidate');
+});
+
+test('envio do cartão: imagens primeiro, registro por último, sem repetir nem trocar o dia', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'schumann-publish-test-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const asOf = '2026-12-09T10:00:00Z', samples = join(root, 'samples'), output = join(root, 'archive');
+  await samplesAt(samples, asOf);
+  const made = await runDaily(options(output, samples, asOf), { run: renderFixture, loadGraphics });
+  assert.equal(made.state, 'candidate');
+
+  const log: string[] = [], rows: any[] = [], files = new Set<string>();
+  let failing = 'miniatura';
+  const client: any = {
+    from: () => ({
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: rows[0] ?? null, error: null }) }) }),
+      insert: async (row: any) => { log.push('registro'); rows.push(row); return { error: null }; },
+    }),
+    storage: { from: () => ({ upload: async (path: string, _bytes: Buffer, settings: any) => {
+      assert.deepEqual([settings.upsert, settings.contentType], [false, 'image/jpeg']);
+      log.push(path.split('/')[1].split('-')[0]);
+      if (failing && path.includes(failing)) return { error: { statusCode: '500', message: 'falha' } };
+      if (files.has(path)) return { error: { statusCode: '409', message: 'já existe' } };
+      files.add(path);
+      return { error: null };
+    } }) },
+  };
+  const convert = async () => ({ card: Buffer.from('cartao'), thumb: Buffer.from('miniatura') });
+  const publish = () => publishCard({ archive: output, date: '2026-12-09', client, convert });
+
+  await assert.rejects(publish, /miniatura falhou/);
+  assert.equal(rows.length, 0, 'sem todas as imagens, o site não muda');
+  failing = '';
+  log.length = 0;
+  assert.equal((await publish()).state, 'published');
+  assert.deepEqual(log, ['cartao', 'link', 'miniatura', 'registro']);
+  assert.equal(rows[0].card_date, '2026-12-09');
+  assert.equal(rows[0].edition_id, made.editionId);
+  assert.match(rows[0].card_path, /^2026-12-09\/cartao-[a-f0-9]{64}\.jpg$/);
+  assert.match(rows[0].details.bgs.credit, /^British Geological Survey © UKRI 2026$/);
+  assert.equal((await publish()).state, 'already_published');
+  assert.equal(rows.length, 1);
 });
