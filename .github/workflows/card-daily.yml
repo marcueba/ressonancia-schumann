@@ -1,0 +1,51 @@
+name: Cartão diário
+
+# A agenda está DESLIGADA. Para ligar, com autorização do Marcus, tire o "# " das duas linhas abaixo.
+# 11h30 UTC = 8h30 em Brasília: depois da imagem do BGS (cerca de 10h15 UTC) e de uma leitura de Tomsk.
+on:
+  workflow_dispatch:
+  # schedule:
+  #   - cron: '30 11 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: schumann-card-daily
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.17.0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - name: Gerar o cartão quando o material do dia chegar
+        # Código 3: a imagem do BGS ou a leitura de Tomsk ainda não chegou. Tenta de novo a cada 15 minutos, por 2 horas.
+        run: |
+          for attempt in 1 2 3 4 5 6 7 8 9; do
+            code=0
+            npm run --silent card:daily -- --archive="$RUNNER_TEMP/cartoes" || code=$?
+            if [ "$code" != 3 ]; then exit "$code"; fi
+            if [ "$attempt" != 9 ]; then sleep 900; fi
+          done
+          echo "O material do dia não chegou: nenhum cartão foi gerado."
+          exit 1
+      # O cartão fica guardado para conferência. Nada é publicado no site por este workflow.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cartao-diario-${{ github.run_id }}
+          path: ${{ runner.temp }}/cartoes
+          retention-days: 14
+          if-no-files-found: ignore

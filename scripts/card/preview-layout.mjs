@@ -3,7 +3,7 @@
 // Não grava nada no arquivo de cartões nem acessa a rede.
 import { readFile, writeFile } from 'node:fs/promises';
 import puppeteer from 'puppeteer-core';
-import { resolveData, sha256 } from './dados.mjs';
+import { resolveData, sha256, tomskCredit } from './dados.mjs';
 import { renderCard } from './template.mjs';
 
 const [cssPath, tomskPath, output] = process.argv.slice(2);
@@ -12,12 +12,13 @@ const tomskBytes = await readFile(tomskPath);
 const bgsDir = new URL('../../server/assets/bgs/', import.meta.url);
 const bgs = await Promise.all([['north', 'north-channel1.jpg'], ['east', 'east-channel2.jpg']].map(async ([channel, file]) => {
   const bytes = await readFile(new URL(file, bgsDir));
-  return { src: dataUri(bytes), sha256: sha256(bytes), channel, observedPeriod: { date: '2026-11-14' }, credit: 'British Geological Survey © UKRI 2026' };
+  return { src: dataUri(bytes), sha256: sha256(bytes), channel, observedPeriod: { date: '2026-12-20' }, credit: 'British Geological Survey © UKRI 2026' };
 }));
 const generatedAt = '2026-12-20T10:00:00Z';
 const html = renderCard({
   data: resolveData({}, generatedAt), generatedAt, css: await readFile(cssPath, 'utf8'), format: 'vertical', localPreview: true,
-  spectrograms: { tomsk: { src: dataUri(tomskBytes), sha256: sha256(tomskBytes), axisLabel: 'prévia', credit: 'Tomsk · SOS-70' }, bgs },
+  spectrograms: { tomsk: { src: dataUri(tomskBytes), sha256: sha256(tomskBytes), axisLabel: 'prévia', credit: tomskCredit,
+    observedAt: generatedAt, frequencies: { f1: 7.8, f2: 14.1, f3: 20.2 } }, bgs },
 });
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true });
 try {

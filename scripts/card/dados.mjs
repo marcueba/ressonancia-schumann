@@ -7,7 +7,14 @@ export const origins = {
   'solar.json': `https://${domain}/api/solar`,
   'geomagnetica.json': `https://${domain}/api/geomagnetic`,
 };
+/** What the site shows today; the card uses the same images and readings. */
+export const dailyOrigins = {
+  'atual.json': `https://${domain}/api/current`,
+  'bgs.json': `https://${domain}/api/bgs/spectrograms`,
+  'tomsk.jpg': `https://${domain}/api/spectrogram/tomsk`,
+};
 export const tomskSource = 'https://sos70.ru/';
+export const tomskCredit = 'Tomsk State University, SOS-70';
 /** @type {{ vertical: [number, number, string], og: [number, number, string] }} */
 export const dimensions = { vertical: [1080, 1350, 'card.png'], og: [1200, 630, 'og.png'] };
 

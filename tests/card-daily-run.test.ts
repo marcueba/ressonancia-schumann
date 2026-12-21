@@ -5,18 +5,25 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { runDaily } from '../scripts/card/daily.mjs';
 import { inspectNoaaSamples } from '../scripts/card/daily-inputs.mjs';
-import { dimensions, origins, sha256, tomskSource } from '../scripts/card/dados.mjs';
+import { dimensions, origins, sha256, tomskCredit, tomskSource } from '../scripts/card/dados.mjs';
 import { shareFilename } from '../scripts/card/share-image.mjs';
-import { assertPublicEdition } from '../scripts/card/spectrograms.mjs';
+import { NotReady } from '../scripts/card/edicao-do-dia.mjs';
+import { assertPublicEdition, axisLabel, bgsDayFor, cardSpectrogramMetadata } from '../scripts/card/spectrograms.mjs';
 
 const archive = new URL('../server/assets/cards/6c04c036d2b9870e94c3343d/', import.meta.url);
 const approved = JSON.parse(await readFile(new URL('manifest.json', archive), 'utf8'));
-const graphics = {
-  bgs: approved.spectrograms.bgs.map(channel => ({ ...channel, observedPeriod: { date: channel.observedDate } })),
-  tomsk: approved.spectrograms.tomsk,
-};
-const options = (archive: string, samples: string, asOf: string) => ({ archive, samples, asOf, tomsk: '/captura-teste' });
-const loadGraphics = async () => graphics;
+// The day's material, with the registered hashes standing in for new images.
+function graphics(asOf: string) {
+  const firstDay = new Date(Date.parse(asOf) - 2 * 86_400_000).toISOString().slice(0, 10);
+  const { sha256: hash, authorization } = approved.spectrograms.tomsk;
+  return {
+    bgs: approved.spectrograms.bgs.map((channel: object) => ({ ...channel, observedPeriod: { date: bgsDayFor(asOf) } })),
+    tomsk: { src: '', sha256: hash, capturedAt: asOf, observedAt: new Date(Date.parse(asOf) - 45 * 60_000).toISOString(), firstDay,
+      axisLabel: axisLabel(firstDay), frequencies: { f1: 7.51, f2: 14.1, f3: 20.2 }, sourceUrl: tomskSource, credit: tomskCredit, authorization },
+  };
+}
+const options = (archive: string, samples: string, asOf: string) => ({ archive, samples, asOf });
+const loadGraphics = async (_samples: string, asOf: string) => graphics(asOf);
 const put = (path: string, value: unknown) => writeFile(path, JSON.stringify(value));
 const read = async (path: string) => JSON.parse(await readFile(path, 'utf8'));
 
@@ -48,7 +55,7 @@ async function renderFixture(script: string, args: string[]) {
   // Keep the test independent of Chrome, private Tomsk bytes and outside network.
   if (script === './gerar-compartilhamento.mjs') return;
   assert.equal(script, './gerar.mjs');
-  const [samples, output, , , clock] = args;
+  const [samples, output, , clock] = args;
   const asOf = clock.slice('--as-of='.length);
   const id = sha256(asOf).slice(0, 24);
   const destination = join(output, id);
@@ -57,6 +64,7 @@ async function renderFixture(script: string, args: string[]) {
   const manifest = structuredClone(approved);
   Object.assign(manifest, {
     id, generatedAt: asOf, canonical: `https://ressonanciaschumann.com/cartao/${id}`,
+    spectrograms: cardSpectrogramMetadata(graphics(asOf)),
     data: { ...data, tomsk: { presentation: 'spectrogram', sourceUrl: tomskSource } },
   });
   for (const [kind, [, , filename]] of Object.entries(dimensions)) {
@@ -208,9 +216,28 @@ test('candidata permanece restrita ao proprietário sob uma raiz existente de mo
 test('recusa captura inválida e destino dentro do checkout', async t => {
   const root = await mkdtemp(join(tmpdir(), 'schumann-daily-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const job = options(join(root, 'archive'), '/sem-amostra', '2026-12-09T10:00:00Z');
+  const job = options(join(root, 'archive'), root, '2026-12-09T10:00:00Z');
   const blocked = await runDaily(job, { loadGraphics: async () => { throw new Error('Hash desconhecido'); } });
   assert.equal(blocked.state, 'blocked');
-  assert.ok(blocked.issues.some(entry => entry.code === 'verified_archive_unavailable'));
+  assert.ok(blocked.issues.some(entry => entry.code === 'invalid_material'));
   await assert.rejects(runDaily({ ...job, archive: 'server/assets/cards' }), /privado fora/);
+});
+
+test('sem a imagem do BGS ou a leitura de Tomsk do dia a rotina espera e não gera cartão', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'schumann-daily-test-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const source = join(root, 'samples'), archive = join(root, 'archive'), asOf = '2026-12-09T11:30:00Z';
+  await samplesAt(source, asOf);
+  let calls = 0;
+  const run = async (script: string, args: string[]) => { calls++; return renderFixture(script, args); };
+  for (const [origin, code] of [['bgs', 'image_of_day_missing'], ['tomsk', 'reading_of_day_missing']]) {
+    const waiting = await runDaily(options(archive, source, asOf), { run, loadGraphics: async () => { throw new NotReady(origin, code); } });
+    assert.equal(waiting.state, 'waiting');
+    assert.deepEqual(waiting.issues, [{ source: origin, code, blocking: true }]);
+  }
+  assert.equal(calls, 0);
+  const yesterday = { ...graphics(asOf), bgs: graphics('2026-12-08T11:30:00Z').bgs };
+  assert.equal((await runDaily(options(archive, source, asOf), { run, loadGraphics: async () => yesterday })).state, 'blocked');
+  assert.equal(calls, 0, 'uma imagem de outro dia nunca vira cartão');
+  assert.equal((await runDaily(options(archive, source, asOf), { run, loadGraphics })).state, 'candidate');
 });

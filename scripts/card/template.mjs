@@ -8,7 +8,6 @@ const heading = 'RESSONÂNCIA SCHUMANN';
 const subtitle = 'Monitoramento Diário da Terra';
 const status = {
   available: 'Dados recentes', partial: 'Dados parciais', stale: 'Dados antigos',
-  unavailable: 'Indisponível',
 };
 function scientific(value) {
   const [coefficient, exponent] = value.toExponential(2).split('e');
@@ -19,16 +18,13 @@ function scientific(value) {
 
 function metric({ id, heading, data, product, value, context }) {
   const stale = data.availability === 'stale';
-  const missing = data.availability === 'unavailable';
-  const clock = data.observedAt
-    ? `${stale ? 'Última observação' : 'Observação'}<time datetime="${html(data.observedAt)}">${html(displayTime(data.observedAt))}</time>`
-    : 'Horário observacional indisponível';
+  const clock = `${stale ? 'Última observação' : 'Observação'}<time datetime="${html(data.observedAt)}">${html(displayTime(data.observedAt))}</time>`;
   return `<section class="metric" data-metric="${id}" data-state="${data.availability}">
     <h2>${heading}</h2>
     <p class="product">${html(product)}</p>
     <div class="reading"><div>
-      <p class="value">${html(missing ? '—' : value)}</p>
-      <p class="context">${html(missing ? 'Sem medida validada' : context)}</p>
+      <p class="value">${html(value)}</p>
+      <p class="context">${html(context)}</p>
     </div><div class="timing">
       <p class="observation">${clock}</p>
       <p class="state${data.availability === 'available' ? '' : ' warning'}">${html(status[data.availability])}</p>
@@ -43,6 +39,9 @@ function renderTomskReference() {
   </section>`;
 }
 
+const hertz = value => `${value.toFixed(2).replace('.', ',')} Hz`;
+const modeList = frequencies => Object.entries(frequencies).map(([mode, value]) => [mode.toUpperCase(), hertz(value)]);
+
 function renderSpectrograms({ bgs, tomsk }) {
   const dateLabel = entry => entry.observedPeriod.date.split('-').reverse().join('/');
   const channels = bgs.map(entry => {
@@ -53,13 +52,15 @@ function renderSpectrograms({ bgs, tomsk }) {
     </figure>`;
   }).join('');
   return `<section class="spectrograms" aria-label="Espectrogramas de referência">
-    ${tomsk ? `<figure class="tomsk">
-      <figcaption><strong>${html(tomsk.credit)}</strong><span>Eixo: ${html(tomsk.axisLabel)} · Imagem antiga · Horário não confirmado</span></figcaption>
-      <img src="${html(tomsk.src)}" data-original="${html(tomsk.sha256)}" alt="Espectrograma SOS-70, eixo de ${html(tomsk.axisLabel)}. Horário observacional não confirmado.">
-    </figure>` : renderTomskReference()}
-    <section class="bgs" aria-label="Cópias arquivadas de Eskdalemuir">
+    <figure class="tomsk">
+      <figcaption><strong>${html(tomsk.credit)}</strong><span>${html(tomsk.axisLabel)}</span></figcaption>
+      <img src="${html(tomsk.src)}" data-original="${html(tomsk.sha256)}" alt="Espectrograma de Tomsk, SOS-70, de ${html(tomsk.axisLabel)}">
+      <p class="modes">${modeList(tomsk.frequencies).map(([mode, value]) => `<span><b>${mode}</b> ${html(value)}</span>`).join('')}
+        <time datetime="${html(tomsk.observedAt)}">Leitura: ${html(displayTime(tomsk.observedAt))}</time></p>
+    </figure>
+    <section class="bgs" aria-label="Espectrogramas de Eskdalemuir">
       <div class="bgs-grid">${channels}</div>
-      <p class="bgs-credit">Arquivo · ${html(bgs[0].credit)} · Uso não comercial</p>
+      <p class="bgs-credit">${html(bgs[0].credit)} · Uso não comercial</p>
     </section>
   </section>`;
 }
@@ -73,14 +74,15 @@ export function renderCard({ data, generatedAt, css, format = 'vertical', spectr
       value: solar.value?.replace('.', ','), context: solar.flux ? scientific(solar.flux) : null },
     { id: 'geomagnetica', heading: 'Atividade geomagnética', data: geomagnetica, product: 'Índice Kp · NOAA',
       value: geomagnetica.value?.toLocaleString('pt-BR', { maximumFractionDigits: 2 }), context: geomagnetica.classification },
-  ];
-  const editionLabel = localPreview ? 'PRÉVIA LOCAL · NÃO REDISTRIBUIR' : spectrograms?.tomsk ? 'SOS-70 · USO AUTORIZADO' : '';
+  // What has no verified value leaves the card.
+  ].filter(item => item.data.availability !== 'unavailable');
+  const editionLabel = localPreview ? 'PRÉVIA LOCAL · NÃO REDISTRIBUIR' : '';
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${heading} · ${subtitle}</title><style>${css}</style></head>
-  <body><main class="poster" data-format="${format}"${spectrograms ? ` data-spectrograms data-tomsk="${spectrograms.tomsk ? 'image' : 'reference'}"` : ''}>
+  <body><main class="poster" data-format="${format}"${spectrograms ? ' data-spectrograms data-tomsk="image"' : ''}>
     <header class="masthead"><h1><span>RESSONÂNCIA</span> <span>SCHUMANN</span></h1><p class="subtitle">${subtitle}</p>
       <p class="generated">Gerado em ${html(displayTime(generatedAt))}${editionLabel ? `<strong class="edition-label">${editionLabel}</strong>` : ''}</p></header>
     ${spectrograms ? renderSpectrograms(spectrograms) : ''}
-    <div class="metrics">${view.map(metric).join('')}</div>
+    ${view.length ? `<div class="metrics">${view.map(metric).join('')}</div>` : ''}
     ${spectrograms ? '' : renderTomskReference()}
     <footer><strong>${domain}</strong><p>Dados solares e geomagnéticos · NOAA/SWPC</p></footer>
   </main></body></html>`;
@@ -99,7 +101,9 @@ export function renderPage(snapshot) {
     ? 'Cartão Ressonância Schumann com espectrogramas SOS-70 e BGS e indicadores solares e geomagnéticos NOAA.'
     : 'Cartão Ressonância Schumann com indicadores da NOAA e referência para o espectrograma do SOS-70.';
   const imagePath = `/cartao/${id}/card.png`;
-  const summarize = sensor => sensor.observedAt ? displayTime(sensor.observedAt) : 'Horário indisponível';
+  const readings = [['Raios X GOES', data.solar], ['Kp NOAA', data.geomagnetica]].filter(([, sensor]) => sensor.observedAt)
+    .map(([name, sensor]) => `${name} · ${html(displayTime(sensor.observedAt))} · ${html(status[sensor.availability])}`);
+  const daily = spectrograms?.tomsk.observedAt;
   return `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${html(title)}</title>
@@ -127,12 +131,13 @@ small{display:block;color:#afc6d4;overflow-wrap:anywhere} details{margin-top:18p
 <button type="button" id="copy-link">Copiar link do cartão</button><span role="status" id="copy-status"></span></div>
 <p><a href="${html(tomskSource)}" rel="noreferrer">Ver o espectrograma na fonte oficial SOS-70</a></p>
 <img class="preview" src="${imagePath}" width="1080" height="1350" alt="${html(imageAlt)}">
-${spectrograms ? `<p><strong>${html(spectrograms.tomsk.credit)}</strong> · Uso autorizado com atribuição. Eixo de ${html(spectrograms.tomsk.axisLabel)} · imagem antiga, horário observacional sem confirmação.<br>
-<strong>BGS Norte e Leste</strong> · Arquivo de <time datetime="${html(spectrograms.bgs[0].observedDate)}">${html(spectrograms.bgs[0].observedDate.split('-').reverse().join('/'))}</time> · ${html(spectrograms.bgs[0].credit)} · Uso não comercial.<br>
+${spectrograms ? `<p><strong>${html(spectrograms.tomsk.credit)}</strong> · Uso autorizado com atribuição. ${daily
+  ? `Espectrograma de ${html(spectrograms.tomsk.axisLabel)}. ${html(modeList(spectrograms.tomsk.frequencies).map(mode => mode.join(' ')).join(' · '))}, leitura de <time datetime="${html(daily)}">${html(displayTime(daily))}</time>.`
+  : `Eixo de ${html(spectrograms.tomsk.axisLabel)} · imagem antiga, horário observacional sem confirmação.`}<br>
+<strong>BGS Norte e Leste</strong> · ${daily ? 'Imagem' : 'Arquivo'} de <time datetime="${html(spectrograms.bgs[0].observedDate)}">${html(spectrograms.bgs[0].observedDate.split('-').reverse().join('/'))}</time> · ${html(spectrograms.bgs[0].credit)} · Uso não comercial.<br>
 <strong>NOAA/SWPC</strong> · Dados solares e geomagnéticos.</p>` : ''}
 <details><summary>Horários e arquivos do cartão</summary>
-<p>Raios X GOES · ${html(summarize(data.solar))} · ${html(status[data.solar.availability])}<br>
-Kp NOAA · ${html(summarize(data.geomagnetica))} · ${html(status[data.geomagnetica.availability])}</p>
+<p>${readings.join('<br>')}</p>
 <small>Endereço público desta edição: ${html(canonical)}</small>
 <p><a href="/cartao/${id}/og.png">Ver variante Open Graph (1200 × 630)</a></p>
 </details>

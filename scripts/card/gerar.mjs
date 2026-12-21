@@ -4,18 +4,16 @@ import { dirname, join, resolve, sep } from 'node:path';
 import puppeteer from 'puppeteer-core';
 import { dimensions, domain, loadSamples, resolveData, sha256, validatePng } from './dados.mjs';
 import { renderCard } from './template.mjs';
-import { assertCardSpectrograms, assertPublicEdition, cardSpectrogramMetadata, loadSpectrograms } from './spectrograms.mjs';
+import { loadSpectrograms } from './edicao-do-dia.mjs';
+import { assertCardSpectrograms, assertPublicEdition, cardSpectrogramMetadata } from './spectrograms.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const [samplesPath, archivePath, mode, tomskDirectory, ...extra] = process.argv.slice(2);
+const [samplesPath, archivePath, mode, ...extra] = process.argv.slice(2);
 const asOf = extra[0]?.startsWith('--as-of=') ? extra[0].slice('--as-of='.length) : undefined;
-if (!samplesPath || !archivePath || (mode && mode !== '--preview' && mode !== '--release') ||
-    (mode === '--release' && !tomskDirectory) || extra.length > 1 ||
-    (extra.length === 1 && (mode !== '--release' || !asOf))) {
-  throw new Error('Uso: card:generate <amostras> <saída> [--preview [captura-local-tomsk] | --release <captura-tomsk>]');
+if (!samplesPath || !archivePath || (mode !== '--preview' && mode !== '--release') || extra.length > 1 || (extra.length === 1 && !asOf)) {
+  throw new Error('Uso: card:generate <amostras> <saída> --preview|--release [--as-of=ISO]');
 }
 const localPreview = mode === '--preview';
-const release = mode === '--release';
 const output = resolve(archivePath);
 const worktree = await realpath(join(root, '..', '..'));
 function rejectWorktree(directory) {
@@ -33,10 +31,10 @@ const css = await readFile(join(root, 'cartao.css'), 'utf8');
 const templateSource = await readFile(join(root, 'template.mjs'), 'utf8');
 const samples = await loadSamples(sourceDirectory);
 const data = resolveData(samples, currentTime);
-const spectrograms = mode ? await loadSpectrograms(tomskDirectory) : undefined;
-const provenance = spectrograms && cardSpectrogramMetadata(spectrograms);
-if (release) assertCardSpectrograms(provenance);
-if (spectrograms?.tomsk) data.tomsk = { presentation: 'spectrogram', sourceUrl: spectrograms.tomsk.sourceUrl };
+const spectrograms = await loadSpectrograms(sourceDirectory, currentTime);
+const provenance = cardSpectrogramMetadata(spectrograms);
+assertCardSpectrograms(provenance, currentTime);
+data.tomsk = { presentation: 'spectrogram', sourceUrl: spectrograms.tomsk.sourceUrl };
 const digest = sha256(JSON.stringify({ version: 2, mode, css, templateSource, data, provenance })).slice(0, 24);
 const id = localPreview ? `previa-local-${digest}` : digest;
 const path = join(output, id);
@@ -89,7 +87,7 @@ if (existing) {
       await page.setViewport({ width, height, deviceScaleFactor: 1 });
       const content = renderCard({ data, generatedAt: currentTime, css, format, spectrograms, localPreview });
       await page.setContent(content, { waitUntil: 'load' });
-      if (spectrograms) await page.$$eval('.spectrograms img', images => Promise.all(images.map(img => img.decode())));
+      await page.$$eval('.spectrograms img', images => Promise.all(images.map(img => img.decode())));
       const check = await page.evaluate(async () => {
         await document.fonts.ready;
         const card = document.querySelector('.poster');
@@ -131,7 +129,7 @@ if (existing) {
           unexpectedMedia: Boolean(card.querySelector('picture,video,canvas,svg,iframe')),
         };
       });
-      const expected = spectrograms ? [spectrograms.tomsk, ...spectrograms.bgs].filter(Boolean).map(image => image.sha256) : [];
+      const expected = [spectrograms.tomsk, ...spectrograms.bgs].map(image => image.sha256);
       if (check.overflow || check.outOfBounds.length || check.overlap.length || check.unexpectedMedia ||
           check.images.length !== expected.length || check.images.some((image, i) => !image.valid || image.sha256 !== expected[i])) {
         throw new Error(`Layout ${format} não coube: ${JSON.stringify(check)}`);
@@ -144,7 +142,7 @@ if (existing) {
     }
     const snapshot = {
       id, generatedAt: currentTime, timezone: 'America/Sao_Paulo', canonical, assets, data,
-      ...(localPreview && { localPreview }), ...(spectrograms && { spectrograms: provenance }),
+      ...(localPreview && { localPreview }), spectrograms: provenance,
       sources: samples.manifest, renderChecks, generationMilliseconds: Math.round(performance.now() - started),
     };
     if (!localPreview) assertPublicEdition(snapshot);

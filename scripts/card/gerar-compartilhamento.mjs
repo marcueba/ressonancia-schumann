@@ -2,18 +2,18 @@ import assert from 'node:assert/strict';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
-import { assertPublicEdition, loadSpectrograms } from './spectrograms.mjs';
+import { loadSpectrograms } from './edicao-do-dia.mjs';
+import { assertPublicEdition } from './spectrograms.mjs';
 import { renderShareImage, shareAsset, shareFilename, shareSize } from './share-image.mjs';
 
-const [edition, capture, setting] = process.argv.slice(2);
-if (!edition || !capture) {
-  throw new Error('Uso: node scripts/card/gerar-compartilhamento.mjs <pasta-da-edição> <captura-tomsk-verificada>');
+const [edition, samples] = process.argv.slice(2);
+if (!edition || !samples) {
+  throw new Error('Uso: node scripts/card/gerar-compartilhamento.mjs <pasta-da-edição> <amostras>');
 }
-assert.ok(!setting || setting === '--archive-period');
 const manifestPath = join(edition, 'manifest.json');
 const snapshot = JSON.parse(await readFile(manifestPath, 'utf8'));
 assertPublicEdition(snapshot);
-const { tomsk } = await loadSpectrograms(capture);
+const { tomsk } = await loadSpectrograms(samples, snapshot.generatedAt);
 assert.equal(tomsk.sha256, snapshot.spectrograms?.tomsk?.sha256, 'Tomsk diverge da edição aprovada.');
 
 const chromePath = process.env.CHROME_PATH;
@@ -32,7 +32,7 @@ try {
   page.on('request', request => {
     void (request.url().startsWith('data:') || request.url() === 'about:blank' ? request.continue() : request.abort()).catch(() => {});
   });
-  await page.setContent(renderShareImage(tomsk, setting === '--archive-period'), { waitUntil: 'load' });
+  await page.setContent(renderShareImage(tomsk), { waitUntil: 'load' });
   await page.evaluate(async () => {
     await document.fonts.ready;
     const image = document.querySelector('img');

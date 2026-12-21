@@ -140,7 +140,7 @@ async function checkCardRoutes() {
       assert.ok(html.includes(`property="og:url" content="https://ressonanciaschumann.com${cardPath}"`));
       assert.ok(html.includes(`href="${cardPath}/card.png?download=1"`));
       if (cardManifest.spectrograms) {
-        assert.match(html, /Tomsk · SOS-70[\s\S]*Uso autorizado com atribuição/);
+        assert.match(html, /(?:Tomsk · SOS-70|Tomsk State University, SOS-70)[\s\S]*Uso autorizado com atribuição/);
         assert.match(html, /British Geological Survey © UKRI 2026 · Uso não comercial/);
         assert.match(html, /NOAA\/SWPC/);
       }

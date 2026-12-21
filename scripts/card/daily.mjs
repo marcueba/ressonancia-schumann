@@ -7,7 +7,8 @@ import { parseArgs, promisify } from 'node:util';
 import { dimensions, localDate, sha256, validatePng } from './dados.mjs';
 import { absolute, inspectNoaaSamples, observationIdentity, sourceNames } from './daily-inputs.mjs';
 import { shareAsset, shareFilename } from './share-image.mjs';
-import { assertCardSpectrograms, assertPublicEdition, cardSpectrogramMetadata, loadSpectrograms } from './spectrograms.mjs';
+import { loadSpectrograms, NotReady } from './edicao-do-dia.mjs';
+import { assertCardSpectrograms, assertPublicEdition, cardSpectrogramMetadata } from './spectrograms.mjs';
 
 const repo = await realpath(fileURLToPath(new URL('../../', import.meta.url)));
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -15,16 +16,14 @@ const issue = (source, code, blocking = true) => ({ source, code, blocking });
 const json = async path => JSON.parse(await readFile(path, 'utf8'));
 const store = (path, value) => writeFile(path, JSON.stringify(value, null, 2) + '\n');
 const privateAsset = ({ publicUrl, ...asset }) => asset;
-const publication = {
-  allowed: false,
-  blockers: ['simulation_only', 'sos70_automated_use_unconfirmed', 'bgs_automated_use_unconfirmed'],
-};
+// The card is prepared here; putting it on the site is a separate, authorized step.
+const publication = { allowed: false, blockers: ['owner_authorization_pending'] };
 const execute = promisify(execFile);
 
 /** Run the checked-in collection and renderers. Browser work never runs in the web service. */
 async function runScript(script, args) {
-  await execute(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), ...args], {
-    timeout: script === './coletar.mjs' ? 35_000 : 120_000, maxBuffer: 1_000_000,
+  await execute(process.execPath, [...process.execArgv, fileURLToPath(new URL(script, import.meta.url)), ...args], {
+    timeout: script === './coletar.mjs' ? 60_000 : 120_000, maxBuffer: 1_000_000,
   });
 }
 
@@ -97,7 +96,7 @@ export async function readDailyCandidate(folder) {
     'Marcador NOAA inválido.');
     if (expected) assert.deepEqual(mark, { observedAt: observation.observedAt, sha256: expected }, 'Marcador diverge da observação.');
   }
-  const original = ({ state, sameHashAsPrevious, ...record }) => record;
+  const original = ({ sameHashAsPrevious, ...record }) => record;
   assert.deepEqual(original(report.sources.tomsk), snapshot.spectrograms.tomsk, 'Origem Tomsk divergente.');
   assert.deepEqual(report.sources.bgs.map(original), snapshot.spectrograms.bgs, 'Origem BGS divergente.');
   await verifyImages(join(folder, 'edition'), snapshot);
@@ -185,24 +184,6 @@ export async function runDaily(options, { run = runScript, loadGraphics = loadSp
       return await finishAttempt(root, report);
     }
     report.previousEditionId = previous.editionId;
-    try {
-      const graphics = await loadGraphics(options.tomsk);
-      assert.ok(graphics.tomsk);
-      const metadata = cardSpectrogramMetadata(graphics);
-      assertCardSpectrograms(metadata);
-      report.sources.tomsk = {
-        ...metadata.tomsk, state: 'archive_observation_time_unknown',
-        sameHashAsPrevious: previous.spectrograms?.tomsk?.sha256 === metadata.tomsk.sha256,
-      };
-      report.sources.bgs = metadata.bgs.map(image => ({
-        ...image, state: 'archive',
-        sameHashAsPrevious: previous.spectrograms?.bgs?.some(last => last.channel === image.channel && last.sha256 === image.sha256) ?? false,
-      }));
-    } catch {
-      report.issues.push(issue('spectrograms', 'verified_archive_unavailable'));
-      return await finishAttempt(root, report);
-    }
-
     const samples = options.samples ?? join(temporary, 'samples');
     if (!options.samples) {
       try {
@@ -218,6 +199,21 @@ export async function runDaily(options, { run = runScript, loadGraphics = loadSp
       }
     }
 
+    let newImages;
+    try {
+      const metadata = cardSpectrogramMetadata(await loadGraphics(samples, report.asOf));
+      assertCardSpectrograms(metadata, report.asOf);
+      const repeated = (image, last) => ({ ...image, sameHashAsPrevious: last?.sha256 === image.sha256 });
+      report.sources.tomsk = repeated(metadata.tomsk, previous.spectrograms.tomsk);
+      report.sources.bgs = metadata.bgs.map(image => repeated(image, previous.spectrograms.bgs.find(last => last.channel === image.channel)));
+      newImages = [report.sources.tomsk, ...report.sources.bgs].some(image => !image.sameHashAsPrevious);
+    } catch (error) {
+      const waiting = error instanceof NotReady;
+      if (waiting) report.state = 'waiting';
+      report.issues.push(waiting ? issue(error.source, error.code) : issue('spectrograms', 'invalid_material'));
+      return await finishAttempt(root, report);
+    }
+
     const input = await inspectNoaaSamples(samples, report.asOf);
     Object.assign(report.sources, input.sources);
     report.issues.push(...input.issues);
@@ -230,7 +226,7 @@ export async function runDaily(options, { run = runScript, loadGraphics = loadSp
     const progress = compareObservations(input, previous);
     report.issues.push(...input.issues.slice(previousIssueCount));
     if (report.issues.some(entry => entry.blocking)) return await finishAttempt(root, report);
-    if (!progress.newObservation) {
+    if (!progress.newObservation && !newImages) {
       report.state = 'unchanged';
       return await finishAttempt(root, report);
     }
@@ -238,13 +234,11 @@ export async function runDaily(options, { run = runScript, loadGraphics = loadSp
     const rendered = join(temporary, 'rendered');
     let snapshot, edition, stage = 'render';
     try {
-      await run('./gerar.mjs', [samples, rendered, '--release', options.tomsk, `--as-of=${report.asOf}`]);
+      await run('./gerar.mjs', [samples, rendered, '--release', `--as-of=${report.asOf}`]);
       const { id } = await json(join(rendered, 'latest.json'));
       assert.match(id, /^[a-f0-9]{24}$/);
       edition = join(rendered, id);
-      const shareArgs = [edition, options.tomsk];
-      if (options.showArchivePeriod) shareArgs.push('--archive-period');
-      await run('./gerar-compartilhamento.mjs', shareArgs);
+      await run('./gerar-compartilhamento.mjs', [edition, samples]);
       stage = 'integrity';
       snapshot = await json(join(edition, 'manifest.json'));
       assert.equal(snapshot.id, id);
@@ -288,13 +282,15 @@ export async function runDaily(options, { run = runScript, loadGraphics = loadSp
 
 if (process.argv[1] && process.argv[1] !== '-' && await realpath(fileURLToPath(import.meta.url)) === await realpath(process.argv[1])) {
   const { values } = parseArgs({
-    options: { archive: { type: 'string' }, tomsk: { type: 'string' }, samples: { type: 'string' }, 'as-of': { type: 'string' } },
+    options: { archive: { type: 'string' }, samples: { type: 'string' }, 'as-of': { type: 'string' } },
   });
-  assert.ok(values.archive && values.tomsk, 'Uso: daily.mjs --archive=/pasta-privada --tomsk=/captura-revisada [--samples=/amostras] [--as-of=ISO]');
+  assert.ok(values.archive, 'Uso: npm run card:daily -- --archive=/pasta-privada [--samples=/amostras] [--as-of=ISO]');
   const report = await runDaily({
-    archive: resolve(values.archive), tomsk: resolve(values.tomsk),
+    archive: resolve(values.archive),
     samples: values.samples && resolve(values.samples), asOf: values['as-of'],
   });
   console.log(JSON.stringify(report, null, 2));
+  // 3 = the day's BGS image or Tomsk reading is still missing: worth trying again later.
+  if (report.state === 'waiting') process.exitCode = 3;
   if (report.state === 'blocked') process.exitCode = 2;
 }
