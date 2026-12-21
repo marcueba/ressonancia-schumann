@@ -4,6 +4,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import puppeteer from 'puppeteer-core';
 import { dimensions, domain, loadSamples, resolveData, sha256, validatePng } from './dados.mjs';
 import { renderCard } from './template.mjs';
+import { assertFont, cardCss as css } from './fonte.mjs';
 import { loadSpectrograms } from './edicao-do-dia.mjs';
 import { assertCardSpectrograms, assertPublicEdition, cardSpectrogramMetadata } from './spectrograms.mjs';
 
@@ -27,7 +28,6 @@ await mkdir(output, { recursive: true });
 rejectWorktree(await realpath(output));
 const sourceDirectory = resolve(samplesPath);
 const currentTime = asOf ?? new Date().toISOString();
-const css = await readFile(join(root, 'cartao.css'), 'utf8');
 const templateSource = await readFile(join(root, 'template.mjs'), 'utf8');
 const samples = await loadSamples(sourceDirectory);
 const data = resolveData(samples, currentTime);
@@ -87,6 +87,7 @@ if (existing) {
       await page.setViewport({ width, height, deviceScaleFactor: 1 });
       const content = renderCard({ data, generatedAt: currentTime, css, format, spectrograms, localPreview });
       await page.setContent(content, { waitUntil: 'load' });
+      await assertFont(page);
       await page.$$eval('.spectrograms img', images => Promise.all(images.map(img => img.decode())));
       const check = await page.evaluate(async () => {
         await document.fonts.ready;
@@ -132,7 +133,8 @@ if (existing) {
       const expected = [spectrograms.tomsk, ...spectrograms.bgs].map(image => image.sha256);
       if (check.overflow || check.outOfBounds.length || check.overlap.length || check.unexpectedMedia ||
           check.images.length !== expected.length || check.images.some((image, i) => !image.valid || image.sha256 !== expected[i])) {
-        throw new Error(`Layout ${format} não coube: ${JSON.stringify(check)}`);
+        const outside = check.outOfBounds.map(({ text, font }) => ({ text, font }));
+        throw new Error(`Layout ${format} não coube. Textos fora da área: ${JSON.stringify(outside)}. Detalhes: ${JSON.stringify(check)}`);
       }
       const bytes = Buffer.from(await page.screenshot({ type: 'png' }));
       validatePng(bytes, width, height);

@@ -1,5 +1,5 @@
 :root {
-  font-family: "Avenir Next", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: "Mulish", sans-serif;
   color: #f2f8fb;
   color-scheme: dark;
   font-variant-numeric: tabular-nums;
@@ -44,6 +44,7 @@ body { margin: 0; }
 .value { color: var(--cyan); font-size: 104px; font-weight: 650; line-height: 1.06; margin: 0 0 4px; }
 .metric[data-state="stale"] .value { color: var(--text); }
 .metric[data-state="unavailable"] .value { font-size: 62px; color: var(--muted); }
+.context sup { font-size: .66em; line-height: 0; }
 .context { margin: 0; font-size: 27px; color: var(--text); font-weight: 550; }
 .timing { min-width: 0; border-left: 1px solid var(--line); padding-left: 25px; }
 .observation { margin: 0 0 6px; color: var(--muted); font-size: 23px; }
@@ -181,7 +182,7 @@ footer p { font-size: 20px; color: var(--muted); margin: 5px 0 0; }
 [data-format="og"][data-spectrograms] .timing { padding-left: 8px; }
 [data-format="og"][data-spectrograms] .observation time { font-size: 18px; }
 [data-format="og"][data-spectrograms] .observation { margin-bottom: 3px; }
-[data-format="og"][data-spectrograms] .value { font-size: 49px; }
+[data-format="og"][data-spectrograms] .value { font-size: 42px; }
 [data-format="og"][data-spectrograms] .context, [data-format="og"][data-spectrograms] .state { font-size: 16px; }
 [data-format="og"][data-spectrograms] footer { padding-top: 5px; }
 [data-format="og"][data-spectrograms] footer strong { font-size: 22px; }

@@ -68,8 +68,8 @@ export function assertCardSpectrograms(metadata, generatedAt) {
   try {
     if (metadata?.tomsk?.observedAt) assertDaily(metadata, generatedAt);
     else assert.deepEqual(metadata, { use: 'noncommercial', bgs: bgsApprovedForCard, tomsk: tomskCapture });
-  } catch {
-    assert.fail('Proveniência ou atribuição não aprovada para o cartão.');
+  } catch (error) {
+    assert.fail(`Proveniência ou atribuição não aprovada para o cartão. Motivo: ${error.message}`);
   }
 }
 

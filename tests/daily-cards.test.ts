@@ -11,7 +11,7 @@ import { cardsPerPage, createDailyCards } from '../server/services/daily-cards';
 import { publishCard, publishTarget } from '../scripts/card/publicar.mjs';
 
 const bundled = '6c04c036d2b9870e94c3343d';
-const env = { DATA_MODE: 'live', SUPABASE_URL: 'http://127.0.0.1:1', SUPABASE_SERVICE_ROLE_KEY: 'teste' };
+const env = { DATA_MODE: 'live', SUPABASE_URL: 'http://127.0.0.1:1', SUPABASE_ANON_KEY: 'anon-teste', SUPABASE_SERVICE_ROLE_KEY: 'servico-teste' };
 const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 
 /** Banco e Storage em memória, com o mínimo da API do Supabase que o site e o envio usam. */
@@ -70,7 +70,7 @@ async function serve(t: any, client: any, clock = { now: 0 }) {
   const archive = mkdtempSync(join(tmpdir(), 'schumann-cards-'));
   writeFileSync(join(archive, 'latest.json'), JSON.stringify({ id: bundled }));
   const app = express();
-  installCardPages(app, archive, createDailyCards({ clientFactory: (() => client) as any, env: env as any, now: () => clock.now }));
+  installCardPages(app, archive, createDailyCards({ clientFactory: ((_url: string, key: string) => { assert.equal(key, 'anon-teste', 'o site lê com a chave anon'); return client; }) as any, env: env as any, now: () => clock.now }));
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => { server.close(); rmSync(archive, { recursive: true, force: true }); });
@@ -150,12 +150,13 @@ test('arquivo longo tem "ver mais antigos" sem repetir nem pular dias', async t 
   assert.doesNotMatch(second, /Ver mais antigos/);
 });
 
-test('só o GitHub Actions grava em produção', () => {
-  const key = { SUPABASE_SERVICE_ROLE_KEY: 'teste' };
+test('só o GitHub Actions, na main, grava em produção', () => {
+  const key = { SUPABASE_SERVICE_ROLE_KEY: 'teste' }, main = { GITHUB_ACTIONS: 'true', GITHUB_REF: 'refs/heads/main' };
+  assert.throws(() => publishTarget({ ...key, SUPABASE_URL: 'ayutlntfobofyxzjsywb', GITHUB_ACTIONS: 'true', GITHUB_REF: 'refs/heads/corrige-cartao' }), /Só a main/);
   assert.throws(() => publishTarget({ ...key, SUPABASE_URL: 'ayutlntfobofyxzjsywb' }), /GitHub Actions/);
-  assert.throws(() => publishTarget({ ...key, SUPABASE_URL: 'https://outro.supabase.co', GITHUB_ACTIONS: 'true' }), /não autorizado/);
-  assert.throws(() => publishTarget({ SUPABASE_URL: 'ayutlntfobofyxzjsywb', GITHUB_ACTIONS: 'true' }), /chave/);
-  assert.equal(publishTarget({ ...key, SUPABASE_URL: 'ayutlntfobofyxzjsywb', GITHUB_ACTIONS: 'true' }).url, 'https://ayutlntfobofyxzjsywb.supabase.co');
+  assert.throws(() => publishTarget({ ...key, SUPABASE_URL: 'https://outro.supabase.co', ...main }), /não autorizado/);
+  assert.throws(() => publishTarget({ SUPABASE_URL: 'ayutlntfobofyxzjsywb', ...main }), /chave/);
+  assert.equal(publishTarget({ ...key, SUPABASE_URL: 'ayutlntfobofyxzjsywb', ...main }).url, 'https://ayutlntfobofyxzjsywb.supabase.co');
 });
 
 test('sem cartão do dia, nada é enviado', async t => {

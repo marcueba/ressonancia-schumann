@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import jpeg from 'jpeg-js';
 import puppeteer from 'puppeteer-core';
 import { dimensions, resolveData, sha256, tomskCredit, validatePng } from './dados.mjs';
 import { renderShareImage, shareAsset, shareSize } from './share-image.mjs';
 import { renderCard } from './template.mjs';
+import { assertFont, cardCss as css, fontFace } from './fonte.mjs';
 
 // Flat JPEGs exercise decoding and layout without transferring any scientific image.
 function blankImage(width, height) {
@@ -59,7 +59,6 @@ async function checkLayout(page, expectedImages) {
 
 const generatedAt = '2026-12-10T10:00:00Z';
 const data = resolveData({}, generatedAt);
-const css = await readFile(new URL('./cartao.css', import.meta.url), 'utf8');
 const tomsk = { ...blankImage(1540, 460), axisLabel: '08 a 10/12/2026', credit: tomskCredit,
   observedAt: '2026-12-10T09:15:00Z', frequencies: { f1: 7.83, f2: 14.12, f3: 20.45 } };
 const bgs = ['north', 'east'].map(channel => ({
@@ -73,6 +72,7 @@ const pngMilliseconds = await renderInChromium(async page => {
   for (const [format, [width, height]] of Object.entries(dimensions)) {
     await page.setViewport({ width, height, deviceScaleFactor: 1 });
     await page.setContent(renderCard({ data, generatedAt, css, format, spectrograms: { tomsk, bgs }, localPreview: true }));
+    await assertFont(page);
     await checkLayout(page, [[1540, 460], [700, 600], [700, 600]]);
     const captions = await page.$$eval('figcaption', entries => entries.map(entry => entry.textContent));
     assert.ok(captions.some(caption => caption.includes('08 a 10/12/2026') && caption.includes(tomskCredit)));
@@ -83,7 +83,8 @@ const pngMilliseconds = await renderInChromium(async page => {
 
 const shareMilliseconds = await renderInChromium(async page => {
   await page.setViewport({ ...shareSize, deviceScaleFactor: 1 });
-  await page.setContent(renderShareImage(tomsk));
+  await page.setContent(renderShareImage(tomsk, fontFace));
+  await assertFont(page);
   await checkLayout(page, [[1540, 460]]);
   assert.equal(await page.$eval('figcaption span', caption => caption.textContent), '08 a 10/12/2026');
   const bytes = Buffer.from(await page.screenshot({ type: 'jpeg', quality: 94 }));

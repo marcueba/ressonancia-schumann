@@ -30,12 +30,12 @@ export function shareAsset(snapshot, bytes) {
     sourceSha256, publicUrl: `${snapshot.canonical}/${shareFilename(hash)}` };
 }
 
-export function renderShareImage(tomsk) {
+export function renderShareImage(tomsk, fontFace) {
   assert.match(tomsk.src, /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/);
   assert.match(tomsk.axisLabel, /^\d{2}(\/\d{2}){0,1}(\/\d{4})? a \d{2}\/\d{2}\/\d{4}$/);
   return `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><style>
-* { box-sizing: border-box; }
-body { margin: 0; font-family: "Avenir Next", system-ui, sans-serif; color: #f2f8fb; }
+${fontFace}* { box-sizing: border-box; }
+body { margin: 0; font-family: "Mulish", sans-serif; color: #f2f8fb; }
 main { width: 1200px; height: 630px; padding: 30px 36px 28px; display: grid; align-content: space-between;
   background: radial-gradient(ellipse at 100% 0, #193b45, transparent 60%), #081520; }
 h1 { margin: 0; font-size: 74px; font-weight: 800; line-height: 1.03; letter-spacing: -.018em; }

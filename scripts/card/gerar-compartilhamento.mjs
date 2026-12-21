@@ -3,6 +3,7 @@ import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
 import { loadSpectrograms } from './edicao-do-dia.mjs';
+import { assertFont, fontFace } from './fonte.mjs';
 import { assertPublicEdition } from './spectrograms.mjs';
 import { renderShareImage, shareAsset, shareFilename, shareSize } from './share-image.mjs';
 
@@ -32,7 +33,8 @@ try {
   page.on('request', request => {
     void (request.url().startsWith('data:') || request.url() === 'about:blank' ? request.continue() : request.abort()).catch(() => {});
   });
-  await page.setContent(renderShareImage(tomsk), { waitUntil: 'load' });
+  await page.setContent(renderShareImage(tomsk, fontFace), { waitUntil: 'load' });
+  await assertFont(page);
   await page.evaluate(async () => {
     await document.fonts.ready;
     const image = document.querySelector('img');

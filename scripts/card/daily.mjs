@@ -13,6 +13,14 @@ import { assertCardSpectrograms, assertPublicEdition, cardSpectrogramMetadata } 
 const repo = await realpath(fileURLToPath(new URL('../../', import.meta.url)));
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const issue = (source, code, blocking = true) => ({ source, code, blocking });
+/** The exact reason of a refusal, for the log: the script's own message, without its stack. */
+export function reasonOf(error) {
+  const text = String(error?.stderr || error?.message || error);
+  const lines = text.split('\n').filter(line => !/^\s+at |^node:|^Node\.js/.test(line));
+  const start = lines.findIndex(line => /^\w*Error\b.*:/.test(line));
+  return lines.slice(Math.max(start, 0)).join('\n').trim().slice(0, 6000);
+}
+const failure = (source, code, error) => ({ ...issue(source, code), detail: reasonOf(error) });
 const json = async path => JSON.parse(await readFile(path, 'utf8'));
 const store = (path, value) => writeFile(path, JSON.stringify(value, null, 2) + '\n');
 const privateAsset = ({ publicUrl, ...asset }) => asset;
@@ -169,8 +177,8 @@ export async function runDaily(options, { run = runScript, loadGraphics = loadSp
   try {
     const existing = await readDailyCandidate(destination);
     if (existing) return { ...existing, reused: true, directory: destination };
-  } catch {
-    report.issues.push(issue('archive', 'invalid_saved_slot'));
+  } catch (error) {
+    report.issues.push(failure('archive', 'invalid_saved_slot', error));
     return await finishAttempt(root, report);
   }
 
@@ -179,8 +187,8 @@ export async function runDaily(options, { run = runScript, loadGraphics = loadSp
     let previous;
     try {
       previous = await baseline(root, date);
-    } catch {
-      report.issues.push(issue('archive', 'invalid_previous_edition'));
+    } catch (error) {
+      report.issues.push(failure('archive', 'invalid_previous_edition', error));
       return await finishAttempt(root, report);
     }
     report.previousEditionId = previous.editionId;
@@ -188,8 +196,8 @@ export async function runDaily(options, { run = runScript, loadGraphics = loadSp
     if (!options.samples) {
       try {
         await run('./coletar.mjs', [samples]);
-      } catch {
-        report.issues.push(issue('noaa', 'collection_failed'));
+      } catch (error) {
+        report.issues.push(failure('noaa', 'collection_failed', error));
         return await finishAttempt(root, report);
       }
       report.asOf = new Date().toISOString();
@@ -210,7 +218,7 @@ export async function runDaily(options, { run = runScript, loadGraphics = loadSp
     } catch (error) {
       const waiting = error instanceof NotReady;
       if (waiting) report.state = 'waiting';
-      report.issues.push(waiting ? issue(error.source, error.code) : issue('spectrograms', 'invalid_material'));
+      report.issues.push(waiting ? issue(error.source, error.code) : failure('spectrograms', 'invalid_material', error));
       return await finishAttempt(root, report);
     }
 
@@ -246,8 +254,8 @@ export async function runDaily(options, { run = runScript, loadGraphics = loadSp
       assertPublicEdition(snapshot);
       for (const source of sourceNames) assert.deepEqual(snapshot.data[source], input.data[source]);
       await verifyImages(edition, snapshot);
-    } catch {
-      report.issues.push(issue(stage, stage === 'render' ? 'render_failed' : 'invalid_artifacts'));
+    } catch (error) {
+      report.issues.push(failure(stage, stage === 'render' ? 'render_failed' : 'invalid_artifacts', error));
       return await finishAttempt(root, report);
     }
 
@@ -290,6 +298,9 @@ if (process.argv[1] && process.argv[1] !== '-' && await realpath(fileURLToPath(i
     samples: values.samples && resolve(values.samples), asOf: values['as-of'],
   });
   console.log(JSON.stringify(report, null, 2));
+  for (const { source, code, blocking, detail } of report.issues) {
+    if (blocking) console.error(`CARTÃO ${report.state === 'waiting' ? 'EM ESPERA' : 'RECUSADO'} · ${source} · ${code}${detail ? `\n${detail}` : ''}`);
+  }
   // 3 = the day's BGS image or Tomsk reading is still missing: worth trying again later.
   if (report.state === 'waiting') process.exitCode = 3;
   if (report.state === 'blocked') process.exitCode = 2;

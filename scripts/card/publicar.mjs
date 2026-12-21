@@ -1,6 +1,6 @@
 // Envia o cartão do dia, já verificado, ao Supabase: imagens primeiro, registro por último.
 import assert from 'node:assert/strict';
-import { readFile, realpath } from 'node:fs/promises';
+import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -20,6 +20,7 @@ export function publishTarget(env) {
   const local = url.hostname === '127.0.0.1';
   assert.ok(local || (url.protocol === 'https:' && url.hostname === productionHost), 'Destino Supabase não autorizado.');
   assert.ok(local || env.GITHUB_ACTIONS === 'true', 'Só o GitHub Actions publica cartões em produção.');
+  assert.ok(local || env.GITHUB_REF === 'refs/heads/main', 'Só a main publica cartões em produção.');
   assert.ok(env.SUPABASE_SERVICE_ROLE_KEY, 'Falta a chave de serviço.');
   return { url: url.origin, key: env.SUPABASE_SERVICE_ROLE_KEY };
 }
@@ -48,6 +49,27 @@ export async function toJpegs(png) {
   }
 }
 
+async function prepareImages(folder, convert) {
+  const edition = join(folder, 'edition');
+  const snapshot = JSON.parse(await readFile(join(edition, 'preview.json'), 'utf8'));
+  const { card, thumb } = await convert(await readFile(join(edition, 'card.png')));
+  const share = await readFile(join(edition, shareFilename(snapshot.sharingImages[0].sha256)));
+  const images = [['card_path', 'cartao', card], ['share_path', 'link', share], ['thumb_path', 'miniatura', thumb]];
+  for (const [, name, bytes] of images) assert.ok(bytes.length > 0 && bytes.length <= maxBytes, `Tamanho inválido: ${name}.`);
+  return { snapshot, images };
+}
+
+/** Teste: grava em disco os mesmos três JPEG que seriam enviados. Não usa chave nem rede. */
+export async function rehearseCard({ archive, date, convert = toJpegs }) {
+  const folder = join(archive, date);
+  assert.ok(await readDailyCandidate(folder), 'Não há cartão do dia para testar.');
+  const { snapshot, images } = await prepareImages(folder, convert);
+  const output = join(archive, 'teste');
+  await mkdir(output, { recursive: true });
+  for (const [, name, bytes] of images) await writeFile(join(output, `${name}.jpg`), bytes);
+  return { state: 'rehearsed', date, editionId: snapshot.id, bytes: images.reduce((sum, [, , bytes]) => sum + bytes.length, 0) };
+}
+
 export async function publishCard({ archive, date, client, convert = toJpegs }) {
   const folder = join(archive, date);
   const report = await readDailyCandidate(folder); // confere hashes, créditos e dimensões
@@ -58,13 +80,9 @@ export async function publishCard({ archive, date, client, convert = toJpegs }) 
   if (readError) throw new Error(`Leitura de daily_cards falhou: ${readError.message}`);
   if (saved) return { state: 'already_published', date, editionId: saved.edition_id };
 
-  const edition = join(folder, 'edition');
-  const snapshot = JSON.parse(await readFile(join(edition, 'preview.json'), 'utf8'));
-  const { card, thumb } = await convert(await readFile(join(edition, 'card.png')));
-  const share = await readFile(join(edition, shareFilename(snapshot.sharingImages[0].sha256)));
+  const { snapshot, images } = await prepareImages(folder, convert);
   const paths = {};
-  for (const [column, name, bytes] of [['card_path', 'cartao', card], ['share_path', 'link', share], ['thumb_path', 'miniatura', thumb]]) {
-    assert.ok(bytes.length > 0 && bytes.length <= maxBytes, `Tamanho inválido: ${name}.`);
+  for (const [column, name, bytes] of images) {
     paths[column] = `${date}/${name}-${sha256(bytes)}.jpg`;
     const { error } = await client.storage.from('cartoes').upload(paths[column], bytes, {
       contentType: 'image/jpeg', cacheControl: '86400', upsert: false,
@@ -83,15 +101,18 @@ export async function publishCard({ archive, date, client, convert = toJpegs }) 
   });
   if (error?.code === '23505') return { state: 'already_published', date };
   if (error) throw new Error(`Registro do cartão falhou: ${error.message}`);
-  return { state: 'published', date, editionId: snapshot.id, bytes: card.length + share.length + thumb.length };
+  return { state: 'published', date, editionId: snapshot.id, bytes: images.reduce((sum, [, , bytes]) => sum + bytes.length, 0) };
 }
 
 if (process.argv[1] && process.argv[1] !== '-' && await realpath(fileURLToPath(import.meta.url)) === await realpath(process.argv[1])) {
-  const { values } = parseArgs({ options: { archive: { type: 'string' } } });
-  assert.ok(values.archive, 'Uso: npm run card:publish -- --archive=/pasta-privada');
-  const { url, key } = publishTarget(process.env);
-  const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-  console.log(JSON.stringify(await publishCard({
-    archive: resolve(values.archive), date: localDate(new Date().toISOString()), client,
-  })));
+  const { values } = parseArgs({ options: { archive: { type: 'string' }, teste: { type: 'boolean' } } });
+  assert.ok(values.archive, 'Uso: npm run card:publish -- --archive=/pasta-privada [--teste]');
+  const archive = resolve(values.archive), date = localDate(new Date().toISOString());
+  if (values.teste) {
+    console.log(JSON.stringify(await rehearseCard({ archive, date })));
+  } else {
+    const { url, key } = publishTarget(process.env);
+    const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+    console.log(JSON.stringify(await publishCard({ archive, date, client })));
+  }
 }

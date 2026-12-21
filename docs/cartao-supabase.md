@@ -9,7 +9,7 @@ O GitHub Actions gera o cartão, envia três JPEG ao bucket privado `cartoes` (c
 
 ## Permissões
 
-A migração `migrations/003_daily_cards.sql` cria o bucket e a tabela. O público lê só linhas e imagens com `published = true` e não grava nada. O envio usa a chave de serviço, que fica nos segredos do GitHub Actions; `scripts/card/publicar.mjs` recusa gravar em produção fora dele. A mesma chave fica no servidor do site, que só lê.
+A migração `migrations/003_daily_cards.sql` cria o bucket e a tabela. O público lê só linhas e imagens com `published = true` e não grava nada. O envio usa a chave de serviço, que fica nos segredos do GitHub Actions; `scripts/card/publicar.mjs` recusa gravar em produção fora dele. O servidor do site só lê, com a chave anon (`SUPABASE_ANON_KEY`), e não precisa da chave de serviço.
 
 ## Tirar um cartão do ar
 
@@ -21,4 +21,4 @@ O site deixa de mostrar em até cinco minutos. Quem já abriu a imagem pode vê-
 
 ## Envio
 
-Um dia já publicado não é trocado. Em `card-daily.yml`, a execução manual só publica com a opção `publicar` marcada; a agenda está desligada.
+Um dia já publicado não é trocado. Em `card-daily.yml`, a execução manual só publica na `main` e com a opção `publicar` marcada. Nos outros casos é teste: gera o cartão e os três JPEG, guarda tudo como artefato e não usa o Supabase. A agenda está desligada.
