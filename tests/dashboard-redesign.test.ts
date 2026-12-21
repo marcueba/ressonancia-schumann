@@ -102,6 +102,8 @@ test('BGS panel can render independently while secondary Schumann values are sti
   const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(CurrentResonance)));
   assert.match(html, /Consultando as frequências de Tomsk/);
   assert.match(html, /Espectrogramas ELF — Eskdalemuir \/ BGS/);
+  assert.ok(html.indexOf('Tomsk State University · SOS-70') < html.indexOf('Espectrogramas ELF — Eskdalemuir / BGS'), 'Tomsk comes before BGS');
+  assert.ok(html.includes('Tomsk State University · SOS-70'));
   assert.match(html, /Os dados da estação Tomsk são independentes|Consultando os espectrogramas diários do BGS/);
   assert.doesNotMatch(html, /Falha ao consultar os dados Schumann/);
 });

@@ -117,8 +117,6 @@ export function CurrentResonance() {
         </Card>
       </div>
       
-      <BgsSpectrogramPanel />
-
       <div className="border-t border-border pt-7">
           <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">Tomsk State University · SOS-70</p>
           <SchumannSpectrogramPanel 
@@ -143,6 +141,9 @@ export function CurrentResonance() {
           </p>
         </Card>
       )}
+
+      {/* Tomsk é o gráfico principal; o BGS vem depois. */}
+      <BgsSpectrogramPanel />
 
       <ShareCardModal 
         isOpen={isShareModalOpen} 
