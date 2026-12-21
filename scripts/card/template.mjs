@@ -11,9 +11,7 @@ const status = {
 };
 function scientific(value) {
   const [coefficient, exponent] = value.toExponential(2).split('e');
-  const superscript = '⁰¹²³⁴⁵⁶⁷⁸⁹';
-  const formattedExponent = String(Number(exponent)).replace(/\d/g, n => superscript[n]).replace('-', '⁻');
-  return `${coefficient.replace('.', ',')} × 10${formattedExponent} W/m²`;
+  return `${coefficient.replace('.', ',')} × 10^(${String(Number(exponent)).replace('-', '−')}) W/m²`;
 }
 
 function metric({ id, heading, data, product, value, context }) {
@@ -24,7 +22,7 @@ function metric({ id, heading, data, product, value, context }) {
     <p class="product">${html(product)}</p>
     <div class="reading"><div>
       <p class="value">${html(value)}</p>
-      <p class="context">${html(context)}</p>
+      <p class="context">${html(context).replace(/\^\((.+?)\)/, '<sup>$1</sup>')}</p>
     </div><div class="timing">
       <p class="observation">${clock}</p>
       <p class="state${data.availability === 'available' ? '' : ' warning'}">${html(status[data.availability])}</p>

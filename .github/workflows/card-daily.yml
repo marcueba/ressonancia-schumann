@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       publicar:
-        description: Publicar o cartão no site (sem marcar, só gera e guarda)
+        description: Publicar o cartão no site (só na main; sem marcar, é teste)
         type: boolean
         default: false
   # schedule:
@@ -21,7 +21,6 @@ concurrency:
 
 jobs:
   prepare:
-    if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
@@ -46,9 +45,13 @@ jobs:
           done
           echo "O material do dia não chegou: nenhum cartão foi gerado."
           exit 1
-      # Só este passo recebe a chave de serviço. Em execução manual, só roda se "publicar" for marcado.
+      # Modo de teste: fora da main, sempre; na main, quando "publicar" não foi marcado. Sem chave e sem Supabase.
+      - name: Testar as imagens sem publicar
+        if: github.ref != 'refs/heads/main' || (github.event_name != 'schedule' && !inputs.publicar)
+        run: npm run --silent card:publish -- --archive="$RUNNER_TEMP/cartoes" --teste
+      # Só na main, e só este passo recebe a chave de serviço.
       - name: Publicar o cartão no Supabase
-        if: github.event_name == 'schedule' || inputs.publicar
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.publicar)
         run: npm run --silent card:publish -- --archive="$RUNNER_TEMP/cartoes"
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}

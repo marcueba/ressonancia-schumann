@@ -29,3 +29,7 @@ Um valor que falta sai do cartão. Resultado no `report.json`:
 ## Créditos
 
 Todo cartão traz "Tomsk State University, SOS-70" e "British Geological Survey © UKRI [ano da imagem] · Uso não comercial". Uso comercial exige outra autorização.
+
+## Fonte
+
+O cartão usa a Mulish, embutida em `scripts/card/fonte` (licença OFL em `OFL.txt`), para sair igual no Mac e no Linux. Se ela não carregar, ou se um texto passar da área, a geração para e o motivo exato aparece no log e no `detail` do `report.json`.

@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import type { RequestHandler } from 'express';
+import { siteDatabase } from './site-database';
 
 // The factory allows regression tests to use a read-only in-memory dependency.
 export function createHistoryHandler(clientFactory = createClient, env = process.env): RequestHandler {
@@ -20,13 +21,11 @@ export function createHistoryHandler(clientFactory = createClient, env = process
       unavailable();
       return;
     }
-    let url = env.VITE_SUPABASE_URL || env.SUPABASE_URL || '';
-    const key = env.SUPABASE_SERVICE_ROLE_KEY || env.VITE_SUPABASE_ANON_KEY || env.SUPABASE_ANON_KEY;
+    const { url, key } = siteDatabase(env);
     if (!url || !key) {
       unavailable();
       return;
     }
-    if (!url.startsWith('http')) url = `https://${url}.supabase.co`;
     try {
       const client = clientFactory(url, key);
       let query = client.from('measurements')
@@ -61,10 +60,8 @@ export function createHistoryHandler(clientFactory = createClient, env = process
 
 /** Timestamp of the newest stored measurement, or null when it cannot be read. Read-only. */
 export async function readLatestHistoryTimestamp(clientFactory = createClient, env = process.env): Promise<string | null> {
-  let url = env.VITE_SUPABASE_URL || env.SUPABASE_URL || '';
-  const key = env.SUPABASE_SERVICE_ROLE_KEY || env.VITE_SUPABASE_ANON_KEY || env.SUPABASE_ANON_KEY;
+  const { url, key } = siteDatabase(env);
   if (!url || !key) return null;
-  if (!url.startsWith('http')) url = `https://${url}.supabase.co`;
   const { data, error } = await clientFactory(url, key).from('measurements').select('timestamp')
     .order('timestamp', { ascending: false }).limit(1);
   return !error && Array.isArray(data) && typeof data[0]?.timestamp === 'string' ? data[0].timestamp : null;

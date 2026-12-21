@@ -61,3 +61,15 @@ test('only a successful empty database response is represented by []', async () 
     }
   } finally { await srv.close(); }
 });
+
+test('o histórico lê só com a chave anon, mesmo com a chave de serviço presente', async () => {
+  let used = '';
+  const factory = ((_url: string, key: string) => { used = key; return resultFactory({ data: [], error: null })(); }) as any;
+  const srv = await serverFor(createHistoryHandler(factory, { ...live, SUPABASE_SERVICE_ROLE_KEY: 'servico' }));
+  try {
+    assert.equal((await fetch(srv.url + '/api/history')).status, 200);
+    assert.equal(used, 'not-a-secret');
+  } finally { await srv.close(); }
+  const onlyService = await serverFor(createHistoryHandler(factory, { DATA_MODE: 'live', SUPABASE_URL: 'https://database.invalid', SUPABASE_SERVICE_ROLE_KEY: 'servico' }));
+  try { assert.equal((await fetch(onlyService.url + '/api/history')).status, 503); } finally { await onlyService.close(); }
+});

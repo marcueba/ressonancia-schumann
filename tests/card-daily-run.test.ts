@@ -3,7 +3,7 @@ import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { runDaily } from '../scripts/card/daily.mjs';
+import { reasonOf, runDaily } from '../scripts/card/daily.mjs';
 import { publishCard } from '../scripts/card/publicar.mjs';
 import { inspectNoaaSamples } from '../scripts/card/daily-inputs.mjs';
 import { dimensions, origins, sha256, tomskCredit, tomskSource } from '../scripts/card/dados.mjs';
@@ -282,4 +282,10 @@ test('envio do cartão: imagens primeiro, registro por último, sem repetir nem 
   assert.match(rows[0].details.bgs.credit, /^British Geological Survey © UKRI 2026$/);
   assert.equal((await publish()).state, 'already_published');
   assert.equal(rows.length, 1);
+});
+
+test('o motivo da recusa sai no relatório, sem a pilha de chamadas', () => {
+  const stderr = "node:internal/modules/run_main:107\n    triggerUncaughtException(\n    ^\n\nError: Layout og não coube. Textos fora da área: [{\"text\":\"B1,7\"}]\n    at file:///x/gerar.mjs:1:1\n\nNode.js v22";
+  assert.equal(reasonOf({ stderr, message: 'Command failed' }), 'Error: Layout og não coube. Textos fora da área: [{"text":"B1,7"}]');
+  assert.equal(reasonOf(new Error('sem stderr')), 'sem stderr');
 });
