@@ -16,33 +16,6 @@ test('source time requires a real, timezone-qualified timestamp no later than co
   }
 });
 
-test('live provider never promotes document update time to a measurement without a known image delay', async () => {
-  const previousMode = process.env.DATA_MODE;
-  process.env.DATA_MODE = 'live';
-  const { tomskProvider } = await import('../server/providers/SchumannProviders');
-  const { apiCache } = await import('../server/services/cache');
-  const originalFetch = globalThis.fetch;
-  const originalSet = apiCache.set;
-  // Do not retain a prior valid fixture in the process-wide production cache.
-  apiCache.set = () => {};
-  try {
-    for (const atualizado of [undefined, '', 'invalid', '2026-02-30T12:00:00Z', '2099-01-01T00:00:00Z', '2026-09-30T11:00:00+00:00']) {
-      globalThis.fetch = async () => new Response(JSON.stringify({ atualizado, fundamental: { pico_hz: 7.9, estado: 'ok' } }), {
-        headers: { 'Content-Type': 'application/json' }
-      });
-      const result = await tomskProvider.getCurrent();
-      assert.equal(result.success, true, 'a frequency may exist while its measurement time is unknown');
-      assert.equal(result.data?.timestamp, null);
-      assert.equal(result.data?.source_updated_at, atualizado === '2026-09-30T11:00:00+00:00' ? atualizado : null);
-    }
-  } finally {
-    globalThis.fetch = originalFetch;
-    apiCache.set = originalSet;
-    if (previousMode === undefined) delete process.env.DATA_MODE;
-    else process.env.DATA_MODE = previousMode;
-  }
-});
-
 test('collector revalidates before upsert and preserves source time and deduplication', async () => {
   const envKeys = ['SUPABASE_URL', 'VITE_SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'] as const;
   const previousEnv = Object.fromEntries(envKeys.map(key => [key, process.env[key]]));
@@ -68,8 +41,7 @@ test('collector revalidates before upsert and preserves source time and deduplic
       fundamental: { frequency: 7.9, amplitude: null, quality: 'test' },
       mode2: { frequency: null, amplitude: null, quality: 'test' },
       mode3: { frequency: null, amplitude: null, quality: 'test' },
-      mode4: { frequency: null, amplitude: null, quality: 'test' },
-      mode5: { frequency: null, amplitude: null, quality: 'test' }, quality: 'test', source: 'isolated test'
+      quality: 'ok', source: 'isolated test', source_type: 'sos70_frequency_chart', derived_from_image: true, processing_method: 'isolated reader'
     };
     tomskProvider.getCurrent = async () => ({ success: false, errorCode: 'source_unavailable', timestamp: null,
       data: { ...data, timestamp: null, available: false, availability: 'unavailable', fundamental: { ...data.fundamental, frequency: null } } });
@@ -78,21 +50,9 @@ test('collector revalidates before upsert and preserves source time and deduplic
     tomskProvider.getCurrent = async () => ({ success: false, errorCode: 'upstream_transport_error', timestamp: null });
     assert.equal(await runCollector(), 'error');
     assert.equal(writes.length, 0);
-    tomskProvider.getCurrent = async () => ({ success: true, timestamp: null,
-      data: { ...data, timestamp: null, quality: 'ultima_conhecida', estimated_observation_at: '2026-09-30T10:00:00Z', timestamp_basis: 'source_update_minus_delay' } });
-    assert.equal(await runCollector(), 'no_valid_observation');
-    assert.equal(writes.length, 0, 'a last-known fallback is never stored under a new estimated time');
-    tomskProvider.getCurrent = async () => ({ success: true, timestamp: null,
-      data: { ...data, timestamp: null, estimated_observation_at: '2099-01-01T00:00:00Z', timestamp_basis: 'source_update_minus_delay' } });
-    assert.equal(await runCollector(), 'no_valid_observation');
-    assert.equal(writes.length, 0, 'a future estimate is rejected');
-    tomskProvider.getCurrent = async () => ({ success: true, timestamp: null,
-      data: { ...data, timestamp: null, estimated_observation_at: '2026-09-30T10:00:00.000Z', timestamp_basis: 'source_update_minus_delay' } });
-    assert.equal(await runCollector(), 'persisted');
-    assert.equal(writes.length, 1);
-    assert.equal(writes[0].payload.timestamp, '2026-09-30T10:00:00.000Z');
-    assert.equal(writes[0].payload.timestamp_is_estimated, true, 'an estimate is always marked as estimated');
-    writes.length = 0;
+    tomskProvider.getCurrent = async () => ({ success: true, timestamp: null, data: { ...data, timestamp: null } });
+    assert.equal(await runCollector(), 'no_valid_observation', 'without the time of the chart nothing is stored');
+    assert.equal(writes.length, 0);
     for (const timestamp of ['', 'invalid', '2099-01-01T00:00:00Z']) {
       tomskProvider.getCurrent = async () => ({ success: true, timestamp, data: { ...data, timestamp } });
       assert.equal(await runCollector(), 'no_valid_observation');
@@ -101,7 +61,11 @@ test('collector revalidates before upsert and preserves source time and deduplic
     tomskProvider.getCurrent = async () => ({ success: true, timestamp: data.timestamp, data });
     assert.equal(await runCollector(), 'persisted');
     assert.equal(writes[0].payload.timestamp, data.timestamp);
-    assert.equal(writes[0].payload.timestamp_is_estimated, false, 'a source time is not marked as estimated');
+    assert.equal(writes[0].payload.timestamp_is_estimated, false, 'the chart time is real, not an estimate');
+    assert.equal(writes[0].payload.station_id, 'tomsk');
+    assert.equal(writes[0].payload.source_type, 'sos70_frequency_chart');
+    assert.equal(writes[0].payload.processor, 'isolated reader');
+    assert.equal(writes[0].payload.f2_hz, null, 'an unread mode is stored empty, never invented');
     assert.equal(writes[0].payload.collected_at, data.collected_at);
     assert.equal(writes[0].url.searchParams.get('on_conflict')?.replace(/\s/g, ''), 'station_id,timestamp');
     assert.equal(await runCollector(), 'already_exists');

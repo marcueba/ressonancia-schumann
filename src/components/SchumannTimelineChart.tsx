@@ -4,6 +4,7 @@ import { Card, CardTitle } from './ui/Card';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend } from 'recharts';
 import { CompactSchumannTimeline } from './CompactSchumannTimeline';
 import { SCHUMANN_MODES, modeDot, utcTick } from './schumannModes';
+import { sourceLabel } from '../utils/schumannState';
 
 export type Range = '24h' | '7d' | '30d' | '90d' | '1y';
 
@@ -90,8 +91,7 @@ export function SchumannTimelineChart({
       // 14:17
       // 
       // Qualidade: ok
-      // Fonte: Dataset JSON — Ressonância Schumann Hoje
-      // Dado derivado de espectrograma
+      // Fonte
 
       const dateTimeStr = formatDate(label, true);
       const parts = dateTimeStr.split(' ');
@@ -110,13 +110,12 @@ export function SchumannTimelineChart({
           <div className="text-text-muted mt-3 mb-3 border-t border-border pt-2">
             <p>{dateStr}</p>
             <p>{timeStr}{parts.length > 2 ? ` ${parts[2]}` : ''}</p>
-            {point.timestampIsEstimated && <p className="mt-1 text-amber-300">Horário estimado (a fonte não informa a hora)</p>}
+            {point.timestampIsEstimated && <p className="mt-1 text-amber-300">Horário estimado</p>}
           </div>
 
           <div className="text-text-muted text-xs space-y-1">
             {point.quality && <p>Qualidade: {point.quality}</p>}
-            {point.sourceType && <p>Fonte: {point.sourceType}</p>}
-            {point.derivedFromImage && <p className="text-amber-500 mt-1">Dado derivado de espectrograma</p>}
+            {point.sourceType && <p>Fonte: {sourceLabel(point.sourceType)}</p>}
           </div>
         </div>
       );
@@ -229,8 +228,8 @@ export function SchumannTimelineChart({
           </div>
         )}
         <div className="px-6 pb-6 text-xs text-text-muted leading-relaxed">
-          <p>Os pontos representam frequências presentes nos registros persistidos, espaçados pelo tempo real entre as leituras. Campos ausentes e intervalos sem registro não são interpolados. Horários em UTC.</p>
-          {hasEstimated && <p className="mt-1">Círculo vazado: horário estimado (atualização da fonte menos o atraso da imagem), porque a fonte não informa a hora da leitura.</p>}
+          <p>Os pontos representam frequências presentes nos registros persistidos, espaçados pelo tempo real entre as leituras. Campos ausentes e intervalos sem registro não são interpolados. Horários em UTC. Fonte: Tomsk State University, SOS-70.</p>
+          {hasEstimated && <p className="mt-1">Círculo vazado: horário estimado, usado nas leituras feitas até dezembro de 2026. As novas trazem a hora real do gráfico da estação.</p>}
         </div>
       </Card>
     </div>

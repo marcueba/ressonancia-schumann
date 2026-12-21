@@ -34,20 +34,19 @@ test('overview replaces the hero with four ordered summaries, one details link e
   assert.doesNotMatch(html, /observatory-hero|Compartilhar leitura|Amplitude física|Earth Resonance Index|Intensidade Relativa|PRÉVIA · DADOS ILUSTRATIVOS|Ao vivo/);
 });
 
-test('live overview retains partial derived frequencies, source and observation time without inventing missing modes', () => {
+test('live overview retains partial frequencies, source and observation time without inventing missing modes', () => {
   const mode = (frequency: number | null) => ({ frequency, amplitude: null, quality: 'isolated test' });
   const current: CurrentResonanceData = {
-    available: true, fundamental: mode(8.12), mode2: mode(null), mode3: mode(20.31), mode4: mode(null), mode5: mode(null),
-    source: 'Secondary test source', derived_from_image: true, source_type: 'derived_spectrogram',
-    estimated_observation_at: '2026-09-15T12:34:56Z', is_historical: true,
+    available: true, fundamental: mode(8.12), mode2: mode(null), mode3: mode(20.31),
+    source: 'Tomsk State University, SOS-70', derived_from_image: true, source_type: 'sos70_frequency_chart',
+    timestamp: '2026-09-15T12:34:56Z', is_historical: true,
   };
   const html = renderView({ current });
   assert.match(html, /8,12/);
   assert.match(html, /20,31/);
-  assert.match(html, /Secondary test source/);
-  assert.match(html, /independente do BGS/);
+  assert.match(html, /Fonte: Tomsk State University, SOS-70/);
   assert.match(html, /15\/09\/2026, 12:34:56 UTC/);
-  assert.match(html, /histórica parcial/);
+  assert.match(html, /Última leitura: 15/);
   assert.doesNotMatch(html, /14,20|14,30|7,83|dados simulados/);
   assert.match(renderView({ current: { ...current, is_demo: true } }), /Demonstração · dados simulados/);
   assert.match(renderView({ demo: true }), /Demonstração · dados simulados/);
@@ -55,12 +54,12 @@ test('live overview retains partial derived frequencies, source and observation 
 
 test('overview shows independent loading, absent values and failed sources rather than simulated curves', () => {
   const loading = renderView({ loading: { current: true, solar: true, geo: true }, historyLoading: true });
-  assert.match(loading, /Consultando frequências derivadas/);
+  assert.match(loading, /Consultando as frequências de Tomsk/);
   assert.match(loading, /Consultando os produtos solares/);
   assert.match(loading, /Consultando o índice Kp/);
   assert.doesNotMatch(loading, /Falha ao consultar os dados Schumann|Não foi possível consultar os dados solares|Nenhum registro disponível/);
   const failed = renderView({ historyError: true });
-  assert.match(failed, /Falha ao consultar os dados Schumann/);
+  assert.doesNotMatch(failed, /overview-frequencies|indisponível/);
   assert.match(failed, /Não foi possível consultar os dados solares/);
   assert.match(failed, /Não foi possível consultar os dados geomagnéticos/);
   assert.match(failed, /Falha de acesso não significa ausência/);
@@ -94,14 +93,14 @@ test('BGS publishing note distinguishes normal next-day schedule from actual ima
     state: { status: 'loading' }, selectedChannel: 'north', onSelectChannel: () => {},
   }));
   assert.match(html, /10h15 UTC/);
-  assert.match(html, /a data efetiva da imagem deve ser conferida/);
+  assert.match(html, /entra aqui automaticamente/);
   assert.match(html, /entre 15\/05 e 02\/10/);
   assert.doesNotMatch(html, /220 arquivos|224 dias|imagem de ontem/);
 });
 
 test('BGS panel can render independently while secondary Schumann values are still loading', () => {
   const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(CurrentResonance)));
-  assert.match(html, /Consultando frequências derivadas/);
+  assert.match(html, /Consultando as frequências de Tomsk/);
   assert.match(html, /Espectrogramas ELF — Eskdalemuir \/ BGS/);
   assert.match(html, /Os dados da estação Tomsk são independentes|Consultando os espectrogramas diários do BGS/);
   assert.doesNotMatch(html, /Falha ao consultar os dados Schumann/);

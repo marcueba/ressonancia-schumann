@@ -62,7 +62,7 @@ test('compact history distinguishes loading, access failure, empty period and re
   assert.match(absent, /1 registro/);
   assert.match(absent, /não contêm frequências válidas/);
   assert.match(absent, /11\/09\/2026/);
-  assert.match(absent, /Dados derivados de imagens/);
+  assert.match(absent, /Tomsk State University, SOS-70/);
   assert.doesNotMatch(absent, /role="img"|Nenhum registro disponível/);
 });
 

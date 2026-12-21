@@ -1,6 +1,6 @@
 import { DAY, DEFAULT_POLICY } from './politica.mjs';
 const SHA256 = /^[a-f0-9]{64}$/;
-const TOMSK_MODES = ['fundamental', 'mode2', 'mode3', 'mode4', 'mode5'];
+const TOMSK_MODES = ['fundamental', 'mode2', 'mode3'];
 
 // Operational starting points, not the providers' SLA. Kp timestamps label 3-hour
 // intervals. NOAA RTSW and X-ray products have minute-scale data but consultation
@@ -16,7 +16,7 @@ const SOLAR_PRODUCTS = [
   {key:'flares', id:'noaa-flares', value:(data) => data.flares, event:true},
 ];
 const NOAA_ERRORS = /^(?:timeout|transport_error|http_error:[1-5]\d\d|invalid_json|invalid_schema|no_valid_data|incomplete_data|ambiguous_event)$/;
-const TOMSK_NUMERIC_ERRORS = /^(?:upstream_timeout|upstream_http_error|upstream_transport_error|invalid_json|invalid_schema)$/;
+const TOMSK_NUMERIC_ERRORS = /^(?:upstream_timeout|upstream_http_error|upstream_unavailable|invalid_image|image_too_large|unexpected_dimensions|frame_not_found|date_unreadable|dates_inconsistent|axis_(?:unreadable|inconsistent)_f[123])$/;
 const TOMSK_JPEG_ERRORS = /^(?:upstream_unavailable|upstream_http_error|upstream_timeout|invalid_image|image_too_large)$/;
 const sourceCode = (value) => typeof value === 'string' && value.length <= 64 && /^[a-z0-9_]+(?::[1-5]\d\d)?$/.test(value) ? value : null;
 const isFiniteNumber = (value) => typeof value === 'number' && Number.isFinite(value);
@@ -155,33 +155,28 @@ export function assessSources(probes, checkedAt, policy = DEFAULT_POLICY) {
   const current = route('tomsk-numeric', 'current', (error) => TOMSK_NUMERIC_ERRORS.test(error));
   if (current) {
     const data = current.data;
-    if (data?.is_demo !== false || data.source_type !== 'derived_spectrogram' || data.derived_from_image !== true ||
-        data.is_primary_measurement !== false || data.timestamp !== null) {
+    if (data?.is_demo !== false || data.source_type !== 'sos70_frequency_chart' || data.derived_from_image !== true ||
+        data.is_primary_measurement !== false) {
       invalid('tomsk-numeric', 'invalid_tomsk_numeric_provenance');
     } else {
-      const sourceQueriedAt = knownInstant(data.collected_at, now);
-      const sourceUpdatedAt = knownInstant(data.source_updated_at, now);
-      const estimatedObservationAt = knownInstant(data.estimated_observation_at, now);
-      const details = {sourceQueriedAt, sourceUpdatedAt, estimatedObservationAt, observedAt:null,
-        sourcePublicationAgeMs:sourceUpdatedAt === null ? null : now-Date.parse(sourceUpdatedAt),
-        estimatedAgeMs:estimatedObservationAt === null ? null : now-Date.parse(estimatedObservationAt)};
+      const observation = describeObservation({timePrecision:'timestamp', observedAt:data.timestamp}, now);
+      const {timeReason, ...observed} = observation;
+      const details = {sourceQueriedAt:knownInstant(data.collected_at, now), ...observed};
       const modeCount = TOMSK_MODES.map(key => data[key]?.frequency).filter(value => isFiniteNumber(value) && value > 0 && value <= 40).length;
       const availability = modeCount === 0 ? 'unavailable' : modeCount === TOMSK_MODES.length ? 'available' : 'partial';
-      if (data.availability !== availability || data.available !== (availability !== 'unavailable')) {
+      if (data.availability !== availability || data.available !== (availability !== 'unavailable') ||
+          (availability !== 'unavailable' && timeReason)) {
         invalid('tomsk-numeric', 'invalid_tomsk_numeric_payload');
-      } else if (availability === 'unavailable' && data.availability_reason === 'source_unavailable') {
-        emit('tomsk-numeric','source_unavailable',{...details, alertable:true, reason:'source_unavailable'});
       } else if (availability === 'unavailable') {
-        // The provider understood a valid source document without eligible
-        // measurements. Keep that distinct from explicit source failures.
+        // The chart was read but had no reliable value: distinct from a source failure.
         emit('tomsk-numeric','observation_unknown',{...details, routeHealthy:true, reason:'no_valid_frequencies'});
-      } else if ((details.sourcePublicationAgeMs !== null && details.sourcePublicationAgeMs >= policy.tomskPublicationMaxAgeMs) || data.is_historical === true) {
-        // No documented hard SLA. An old estimate or publication is informative.
-        emit('tomsk-numeric','stale',{...valid(current),...details,reason:data.is_historical === true ? 'source_marks_historical' : 'source_publication_age'});
+      } else if (observation.observationAgeMs >= policy.tomskPublicationMaxAgeMs) {
+        // No documented hard SLA. An old reading is informative.
+        emit('tomsk-numeric','stale',{...valid(current),...details,reason:'observation_age_limit'});
       } else if (availability === 'partial') {
-        emit('tomsk-numeric','partial',{...valid(current),...details,reason:'estimated_or_missing_modes'});
+        emit('tomsk-numeric','partial',{...valid(current),...details,reason:'missing_modes'});
       } else {
-        emit('tomsk-numeric','observation_unknown',{...valid(current),...details,reason:'estimated_observation_only'});
+        emit('tomsk-numeric','ok',{...valid(current),...details});
       }
     }
   }
@@ -196,26 +191,22 @@ export function assessSources(probes, checkedAt, policy = DEFAULT_POLICY) {
     else emit('tomsk-jpeg','observation_unknown',{...valid(image),digest:image.digest,observedAt:null,reason:'jpeg_observation_time_unknown'});
   }
 
-  // This deployment purposely serves BGS archive only. Do not age-alert a
-  // verified immutable archive or mistake archive corruption for a BGS outage.
+  // The site refreshes these images by itself and keeps the last good one, with
+  // its own date. Lateness is reported by /healthz, not alerted here.
   if (probes.bgs) for (const channel of ['north','east']) {
     const id = 'bgs-' + channel;
     const bgs = route(id, 'bgs');
     if (!bgs) continue;
     const data = bgs.data?.channels?.[channel], period = data?.observedPeriod;
     const date = dateOf(period?.date);
-    if (data?.imageOrigin === 'remote') {
-      invalid(id, 'unexpected_bgs_remote_origin');
-      continue;
-    }
-    if (data?.imageOrigin !== 'archive' || data.available !== true || data.channel !== channel || typeof data.sha256 !== 'string' ||
+    if (!['archive', 'remote'].includes(data?.imageOrigin) || data.available !== true || data.channel !== channel || typeof data.sha256 !== 'string' ||
         !SHA256.test(data.sha256) || data.imageUrl !== '/api/bgs/spectrograms/'+channel+'/'+data.sha256+'.jpg' ||
-        period?.basis !== 'image_verified_by_sha256' || date === null || calendarAge(date, now) < 0 ||
-        data.credit !== 'British Geological Survey © UKRI '+date.slice(0,4) || (data.error && data.error !== 'material_unverified')) {
+        period?.basis !== 'date_read_from_image' || date === null || calendarAge(date, now) < 0 ||
+        data.credit !== 'British Geological Survey © UKRI '+date.slice(0,4)) {
       invalid(id, sourceCode(data?.error) ?? 'bgs_archive_unavailable');
     } else {
       emit(id, 'archived', {...valid(bgs), digest:data.sha256, observedAt:null, observedDate:date, observationAgeDays:calendarAge(date,now),
-        sourceQueriedAt:null, reason:data.error === 'material_unverified' ? 'material_unverified_retained_archive' : 'verified_archive_no_update_sla'});
+        sourceQueriedAt:knownInstant(data.checkedAt, now), reason:data.imageOrigin === 'remote' ? 'daily_image' : 'bundled_archive'});
     }
   }
 

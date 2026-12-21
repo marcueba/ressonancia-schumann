@@ -14,7 +14,7 @@ import { schumannAvailability, schumannStatus } from '../utils/schumannState';
 import { isSchumannFrequency } from '../../shared/schumann';
 
 export function CurrentResonance() {
-  useSEO({ title: "Dados Atuais da Ressonância Schumann | Frequências Hoje", description: "Últimas observações da Ressonância Schumann hoje. Monitoramento das frequências F1, F2, F3 e intensidade relativa derivadas do espectrograma.", path: "/atual" });
+  useSEO({ title: "Dados Atuais da Ressonância Schumann | Frequências Hoje", description: "Últimas observações da Ressonância Schumann hoje. Monitoramento das frequências F1, F2 e F3 medidas pela estação de Tomsk, com o espectrograma.", path: "/atual" });
 
   const [data, setData] = useState<CurrentResonanceData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -36,9 +36,8 @@ export function CurrentResonance() {
   const observedModes = availability === 'unavailable' ? [] : [
     { name: 'F1 (Fundamental)', mode: data?.fundamental },
     { name: 'F2', mode: data?.mode2 }, { name: 'F3', mode: data?.mode3 },
-    { name: 'F4', mode: data?.mode4 }, { name: 'F5', mode: data?.mode5 },
   ].flatMap(({ name, mode }) => isSchumannFrequency(mode?.frequency)
-    ? [{ name, freq: mode.frequency, quality: mode.quality }] : []);
+    ? [{ name, freq: mode.frequency}] : []);
 
   const theoreticalModes = [
     { name: "F1", freq: "~7.83" },
@@ -56,7 +55,7 @@ export function CurrentResonance() {
             <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-primary">Campo ELF · Estações e proveniência</p>
             <h1 className="text-3xl font-light tracking-tight text-text-main sm:text-4xl">Dados ELF e espectrogramas</h1>
             <p className="mt-3 max-w-3xl text-sm leading-relaxed text-text-muted sm:text-base">
-              Observe as frequências derivadas e os espectrogramas instrumentais de forma separada. Estações distintas não devem ser combinadas como se representassem uma única medição.
+              As frequências F1, F2 e F3 vêm da estação de Tomsk (SOS-70). Estações distintas não devem ser combinadas como se representassem uma única medição.
             </p>
           </div>
           <button
@@ -71,39 +70,36 @@ export function CurrentResonance() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <Card>
+        {(loading || observedModes.length > 0) && <Card>
           <CardHeader>
             <CardTitle as="h2" className="flex items-center gap-2">
               <Activity className="w-5 h-5" />
-              {loading ? 'Consultando frequências derivadas...' : schumannStatus(data)}
+              {loading ? 'Consultando as frequências de Tomsk...' : schumannStatus(data)}
             </CardTitle>
           </CardHeader>
           <div className="space-y-4">
             {loading ? (
-              <div role="status" className="py-4 text-sm text-text-muted">Consultando a fonte secundária. O painel BGS é independente desta leitura.</div>
+              <div role="status" className="py-4 text-sm text-text-muted">Consultando a estação de Tomsk…</div>
             ) : observedModes.length > 0 ? (
               observedModes.map((mode, i) => (
                 <div key={i} className="flex items-center justify-between border-b border-border pb-3 last:border-0 last:pb-0">
                   <div>
                     <div className="font-medium text-text-main">{mode.name}</div>
-                    <div className="text-sm text-text-muted">Estado: {mode.quality}</div>
                   </div>
                   <div className="text-2xl font-light text-primary">
                     {mode.freq.toFixed(2)} <span className="text-sm text-text-muted">Hz</span>
                   </div>
                 </div>
               ))
-            ) : (
-              <div className="text-sm text-rose-400 py-4 text-center">{data ? 'A fonte não forneceu frequências válidas. Não há observação numérica disponível.' : 'Não foi possível consultar os dados Schumann.'}</div>
-            )}
+            ) : null}
             {data && (
               <div className="pt-4 border-t border-border/50 text-xs text-text-muted flex flex-col gap-2 sm:flex-row sm:justify-between">
                 <SchumannTimes data={data} zone="UTC" />
-                {data.source && <span>Estação: {data.source}</span>}
+                {data.source && <span>Fonte: {data.source}</span>}
               </div>
             )}
           </div>
-        </Card>
+        </Card>}
 
         <Card>
           <CardHeader>
@@ -124,13 +120,12 @@ export function CurrentResonance() {
       <BgsSpectrogramPanel />
 
       <div className="border-t border-border pt-7">
-          <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">Fonte secundária · Tomsk / SOS-70</p>
+          <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">Tomsk State University · SOS-70</p>
           <SchumannSpectrogramPanel 
             currentF1={data?.fundamental?.frequency}
             currentF2={data?.mode2?.frequency}
             currentF3={data?.mode3?.frequency}
-            timestamp={data?.estimated_observation_at ?? data?.timestamp}
-            sourceUpdatedAt={data?.source_updated_at}
+            timestamp={data?.timestamp}
             historical={data?.is_historical}
           />
         </div>
@@ -144,7 +139,7 @@ export function CurrentResonance() {
             </CardTitle>
           </CardHeader>
           <p className="text-sm text-text-muted leading-relaxed">
-            A estação de Tomsk publica um espectrograma ELF. Quando disponíveis, as frequências são estimativas computacionais produzidas por um serviço externo. Não são telemetria numérica bruta do instrumento. A imagem e o JSON são consultados separadamente; a disponibilidade de um não comprova a do outro.
+            A estação de Tomsk (Tomsk State University, SOS-70) mede F1, F2 e F3 e publica o resultado em um gráfico, com um ponto a cada 15 minutos. O site lê automaticamente a posição de cada linha e a escala impressa no gráfico; a diferença em relação aos números oficiais da estação fica em torno de 0,01 Hz. Quando uma linha está encoberta ou a leitura não é confiável, o valor não é mostrado.
           </p>
         </Card>
       )}
@@ -156,9 +151,7 @@ export function CurrentResonance() {
           f1: data?.fundamental?.frequency ?? null,
           f2: data?.mode2?.frequency ?? null,
           f3: data?.mode3?.frequency ?? null,
-          intensity: data?.relativeIntensity?.value ?? null,
-          timestamp: data?.estimated_observation_at ?? data?.timestamp ?? null,
-          sourceUpdatedAt: data?.source_updated_at ?? null,
+          timestamp: data?.timestamp ?? null,
           historical: data?.is_historical,
           availability
         }}

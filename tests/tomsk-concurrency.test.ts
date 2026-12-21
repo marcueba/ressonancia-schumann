@@ -334,11 +334,9 @@ test('Tomsk and the BGS service both progress through the unchanged global decod
   const trace = traceWorkers();
   const releaseTomsk = deferred<void>();
   const hash = createHash('sha256').update(jpeg).digest('hex');
-  const period = { label: 'Isolated test period', date: '2026-11-05', year: 2026, basis: 'image_verified_by_sha256' as const };
-  const html = '<a href="../images/currentSpectrogramCH1.jpg" title="Channel 1 North">N</a><a href="../images/currentSpectrogramCH2.jpg" title="Channel 2 East">E</a>';
   let bgsCalls = 0, tomskCalls = 0;
-  const bgs = createBgsSpectrogramService({ archiveDir: null, verifiedImages: { north: { [hash]: period }, east: { [hash]: period } },
-    fetchSource: (async (url, options) => { bgsCalls++; assert.equal(options?.redirect, 'manual'); assert.ok([BGS_SOURCE_PAGE_URL, ...Object.values(BGS_ORIGINAL_URLS)].includes(String(url))); return String(url) === BGS_SOURCE_PAGE_URL ? new Response(html, { headers: { 'Content-Type': 'text/html' } }) : imageResponse(); }) as typeof fetch,
+  const bgs = createBgsSpectrogramService({ archiveDir: null, readDate: () => '2026-11-05', now: () => Date.parse('2026-11-06T12:00:00Z'),
+    fetchSource: (async (url, options) => { bgsCalls++; assert.equal(options?.redirect, 'manual'); assert.ok((Object.values(BGS_ORIGINAL_URLS) as string[]).includes(String(url))); return imageResponse(); }) as typeof fetch,
   });
   const tomsk = createTomskSpectrogramService({ fetchSource: source(async () => { tomskCalls++; await releaseTomsk.promise; return imageResponse(); }) });
   try {
@@ -353,7 +351,7 @@ test('Tomsk and the BGS service both progress through the unchanged global decod
     assert.equal(metadata.channels.north.error, null);
     assert.equal(metadata.channels.east.error, null);
     assert.equal(tomskCalls, 1);
-    assert.equal(bgsCalls, 3);
+    assert.equal(bgsCalls, 2);
     assert.equal(trace.state.created, 3);
     assert.equal(trace.state.peak, 1);
     assert.equal(trace.state.active, 0);

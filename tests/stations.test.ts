@@ -13,15 +13,15 @@ import { StationsView } from '../src/pages/Stations';
 function numeric(overrides: Partial<NormalizedSchumannData> = {}): NormalizedSchumannData {
   const empty = { frequency: null, amplitude: null, quality: 'unknown' };
   return { stationId: 'tomsk', available: false, availability: 'unavailable', timestamp: null,
-    fundamental: { ...empty }, mode2: { ...empty }, mode3: { ...empty }, mode4: { ...empty }, mode5: { ...empty },
+    fundamental: { ...empty }, mode2: { ...empty }, mode3: { ...empty },
     quality: 'Alta', source: 'synthetic test', is_demo: false, ...overrides };
 }
 function visual(): BgsSpectrogramsMetadata {
   const channel = (id: 'north' | 'east') => ({ channel: id, available: true, sha256: (id === 'north' ? 'a' : 'b').repeat(64),
     imageUrl: `/api/bgs/spectrograms/${id}/${(id === 'north' ? 'a' : 'b').repeat(64)}.jpg`, originalUrl: BGS_ORIGINAL_URLS[id],
     imageOrigin: 'archive' as const, fetchedAt: null, checkedAt: '2024-06-01T12:00:00Z', nextCheckAt: '2024-06-02T12:00:00Z',
-    cacheState: 'stale' as const, error: 'material_unverified',
-    observedPeriod: { label: '17/03/2024 (data inscrita na imagem)', date: '2024-03-17', year: 2024, basis: 'image_verified_by_sha256' as const },
+    cacheState: 'stale' as const, error: 'not_published_yet',
+    observedPeriod: { label: '17/03/2024 (data inscrita na imagem)', date: '2024-03-17', year: 2024, basis: 'date_read_from_image' as const },
     credit: 'British Geological Survey © UKRI 2024' });
   return { stationId: BGS_STATION_ID, sourcePageUrl: BGS_SOURCE_PAGE_URL, channels: { north: channel('north'), east: channel('east') } };
 }
@@ -57,12 +57,11 @@ test('non-integrated/reference details do not call live providers and do not pre
 
 test('success false with a valid unavailable document is distinct from a query failure', async () => {
   const item = (await service({ success: false, timestamp: '2024-06-01T20:00:00Z', errorCode: 'source_unavailable',
-    data: numeric({ source_updated_at: '2024-06-01T10:00:00Z', collected_at: '2024-06-01T12:00:00Z' }) }).getStationById('tomsk'))!;
+    data: numeric({ collected_at: '2024-06-01T12:00:00Z' }) }).getStationById('tomsk'))!;
   assert.equal(item.status, 'numeric_unavailable');
   assert.equal(item.numericAvailability, 'unavailable');
   assert.equal(item.lastUpdate, null);
   assert.equal(item.quality, null);
-  assert.equal(item.sourceUpdatedAt, '2024-06-01T10:00:00Z');
   assert.equal(item.checkedAt, '2024-06-01T12:00:00Z');
 });
 
@@ -77,16 +76,15 @@ test('transport errors and throwing providers never promote response/query times
   assert.equal(list.find(station => station.id === 'bgs')?.status, 'visual_available');
 });
 
-test('partial historic numeric data retains its estimate separately from a missing measurement time', async () => {
+test('a partial old reading keeps its own time and is marked as old', async () => {
   const item = (await service({ success: true, timestamp: '2024-06-01T12:00:00Z', data: numeric({ available: true, is_historical: true,
-    fundamental: { frequency: 7.9, amplitude: null, quality: 'ok' }, estimated_observation_at: '2024-05-30T11:00:00Z' }) }).getStationById('tomsk'))!;
+    fundamental: { frequency: 7.9, amplitude: null, quality: 'ok' }, timestamp: '2024-05-30T11:00:00Z' }) }).getStationById('tomsk'))!;
   assert.equal(item.status, 'numeric_available');
   assert.equal(item.numericAvailability, 'partial');
-  assert.equal(item.lastUpdate, null);
-  assert.equal(item.estimatedObservationAt, '2024-05-30T11:00:00Z');
+  assert.equal(item.lastUpdate, '2024-05-30T11:00:00Z');
   assert.equal(item.isHistorical, true);
   assert.equal(item.quality, null);
-  assert.match(item.statusDetail, /históricos/);
+  assert.match(item.statusDetail, /mais de 24 horas/);
 });
 
 test('only a valid observation timestamp inside valid non-demo source data becomes lastUpdate', async () => {
@@ -116,7 +114,6 @@ test('verified stale BGS visual data does not imply numeric integration, high qu
   assert.equal(item.numericAvailability, 'not_connected');
   assert.equal(item.lastUpdate, null);
   assert.equal(item.quality, null);
-  assert.equal(item.sourceUpdatedAt, null);
   assert.equal(item.checkedAt, '2024-06-01T12:00:00Z');
   assert.deepEqual(item.visual, metadata);
   assert.match(item.rights.images!, /não comercial/);
@@ -157,15 +154,14 @@ test('stations UI groups two used sources and four references without internal r
   assert.match(references, /não alimentam os dados apresentados no site/);
   assert.doesNotMatch(references, /data-station-status|Estado não confirmado|Não integrado ao site/);
   assert.doesNotMatch(html, /Papel no sistema|Fonte numérica configurada no site|Painel visual independente; sem números conectados|Integração não realizada no site|Referência metodológica; sem integração operacional/);
-  assert.match(html, /Imagem verificada disponível/);
-  assert.match(html, /Cópia arquivada verificada/);
-  assert.match(html, /17\/03\/2024/);
+  assert.match(html, /Imagem disponível/);
+  assert.match(html, /Imagem de 17\/03\/2024/);
   assert.match(html, /British Geological Survey © UKRI 2024/);
   assert.match(html, /uso comercial exige autorização separada/i);
-  assert.match(html, /Novo material aguarda verificação/);
+  assert.doesNotMatch(html, /aguarda verificação|schumannhoje|JSON/);
   assert.match(html, /href="\/atual"/);
   assert.match(html, /Imagem e valores consultados separadamente/);
-  assert.match(html, /não são medições instrumentais diretas realizadas por este projeto/);
+  assert.match(html, /Tomsk State University, SOS-70/);
   assert.equal((html.match(/<details /g) ?? []).length, 6);
   assert.equal((html.match(/>Créditos e notas<\/summary>/g) ?? []).length, 6);
   for (const channel of ['north', 'east'] as const) {
@@ -181,7 +177,7 @@ test('API query failure preserves the full informative catalog without inventing
   assert.match(html, /catálogo informativo foi preservado/);
   assert.equal((html.match(/data-station-id=/g) ?? []).length, 6);
   assert.equal((html.match(/Estado não confirmado/g) ?? []).length, 2);
-  assert.doesNotMatch(html, /Imagem verificada disponível|Dados numéricos disponíveis|>Alta</);
+  assert.doesNotMatch(html, /Imagem disponível|Dados numéricos disponíveis|>Alta</);
 });
 
 test('stations UI keeps loading, numeric partiality and independent product failures explicit', async () => {
@@ -190,18 +186,18 @@ test('stations UI keeps loading, numeric partiality and independent product fail
   assert.match(loading, /Consultando os produtos/);
   assert.doesNotMatch(loading, /role="alert"|Ativa|Ao vivo/);
   const stations = await service({ success: true, timestamp: '2024-06-01T12:00:00Z', data: numeric({ available: true, is_historical: true,
-    fundamental: { frequency: 7.9, amplitude: null, quality: 'ok' }, estimated_observation_at: '2024-05-30T11:00:00Z' }) }).getStations();
+    fundamental: { frequency: 7.9, amplitude: null, quality: 'ok' }, timestamp: '2024-05-30T11:00:00Z' }) }).getStations();
   const partial = renderToStaticMarkup(createElement(StationsView, { stations }));
   assert.match(partial, /Parâmetros numéricos parciais/);
-  assert.match(partial, /históricos \/ últimos conhecidos/);
-  assert.match(partial, /Leitura derivada estimada externamente: 30\/05\/2024, 11:00:00 UTC/);
+  assert.match(partial, /mais de 24 horas/);
+  assert.match(partial, /Leitura mais recente: 30\/05\/2024, 11:00:00 UTC/);
   assert.match(partial, /Disponibilidade dos parâmetros numéricos/);
-  assert.match(partial, /Cópia arquivada verificada/);
+  assert.match(partial, /Imagem de 17\/03\/2024/);
   const failed = await service({ success: false, timestamp: null, errorCode: 'upstream_timeout' }).getStations();
   const independent = renderToStaticMarkup(createElement(StationsView, { stations: failed }));
   assert.match(independent, /Falha de consulta ao produto/);
   assert.match(independent, /role="alert"/);
-  assert.match(independent, /Imagem verificada disponível/);
+  assert.match(independent, /Imagem disponível/);
   assert.doesNotMatch(independent, /Ao vivo|>Ativa<|>offline</);
 });
 
@@ -212,8 +208,6 @@ test('station channel amplification keeps the local verification gate and does n
   const stations = await service(undefined, metadata).getStations();
   const html = renderToStaticMarkup(createElement(StationsView, { stations }));
   assert.doesNotMatch(html, /href="https:\/\/untrusted.invalid|Ampliar Norte|Ampliar Leste/);
-  assert.equal((html.match(/Sem imagem verificada disponível/g) ?? []).length, 2);
-  assert.match(html, /Novo material aguarda verificação/);
-  assert.match(html, /A consulta remota não forneceu uma atualização válida/);
+  assert.doesNotMatch(html, /data-station-channel/, 'a channel without an image is not listed');
   assert.match(html, /href="\/atual"/);
 });

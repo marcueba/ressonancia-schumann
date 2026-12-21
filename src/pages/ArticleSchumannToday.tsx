@@ -5,7 +5,7 @@ import { SocialShare } from '../components/SocialShare';
 export function ArticleSchumannToday() {
   useSEO({ 
     title: "Ressonância Schumann Hoje: Como Interpretar os Dados", 
-    description: "Aprenda a interpretar a Ressonância Schumann hoje: frequências F1, F2 e F3, intensidade relativa, espectrograma, histórico e contexto geomagnético e solar.", 
+    description: "Aprenda a interpretar a Ressonância Schumann hoje: frequências F1, F2 e F3, espectrograma, histórico e contexto geomagnético e solar.", 
     path: "/artigos/ressonancia-schumann-hoje",
     isArticle: true,
     image: "/og-article-2.jpg",
@@ -59,15 +59,13 @@ export function ArticleSchumannToday() {
           Quando um espectrograma brilha intensamente na marca de 30 ou 40 Hz, as pessoas frequentemente dizem equivocadamente que "a frequência da Terra subiu para 40 Hz". O que ocorreu foi que a <strong>intensidade eletromagnética</strong> de banda larga naquela faixa de frequência atingiu um pico. A frequência fundamental (F1) continua perto de 7,8 Hz.
         </p>
 
-        <h2 className="text-2xl font-light mt-10 mb-4">5. O que significa "Intensidade Relativa" no nosso Observatório?</h2>
+        <h2 className="text-2xl font-light mt-10 mb-4">5. De onde vêm F1, F2 e F3 neste site?</h2>
         <p>
-          Em nosso painel principal, apresentamos a "Intensidade Relativa" de 0 a 100. É vital compreender as métricas do nosso <Link to="/metodologia">sistema atual</Link>:
+          As três frequências são medidas pela estação de Tomsk (Tomsk State University, SOS-70), que as publica em um gráfico com um ponto a cada 15 minutos. O site lê esse gráfico automaticamente e mostra a hora real de cada leitura. Detalhes na <Link to="/metodologia">metodologia</Link>:
         </p>
         <ul>
-          <li>A métrica é uma escala de 0 a 100, <strong>derivada da escala de cor do espectrograma</strong> de nossa fonte.</li>
-          <li><strong>Não é calibrada</strong> em unidades físicas reais como picotesla (pT).</li>
-          <li>Não equivale rigorosamente à amplitude física real da onda.</li>
-          <li>Não deve ser convertida para picotesla sob nenhuma hipótese.</li>
+          <li>Quando uma linha está encoberta ou a leitura não é confiável, o valor <strong>não é mostrado</strong>.</li>
+          <li>O site não mede a intensidade do sinal nem converte as cores do espectrograma em picotesla (pT).</li>
         </ul>
 
         <h2 className="text-2xl font-light mt-10 mb-4">6. Como interpretar o espectrograma?</h2>
@@ -107,7 +105,6 @@ export function ArticleSchumannToday() {
         <ol>
           <li>Veja o <strong>horário</strong> da última observação disponível.</li>
           <li>Observe se as frequências (F1, F2, F3) estão próximas dos valores nominais.</li>
-          <li>Consulte a <strong>intensidade relativa</strong>.</li>
           <li>Examine o <strong>espectrograma</strong> para visualizar se ocorreram rajadas de banda larga recentes.</li>
           <li>Compare o instante atual com o <strong>histórico das últimas 24h</strong>.</li>
           <li>Somente após esse entendimento da Schumann, consulte as variáveis de contexto como vento solar e Índice Kp.</li>

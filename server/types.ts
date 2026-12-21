@@ -4,33 +4,21 @@ export interface NormalizedSchumannData {
   timestamp: string | null; // Measurement time only; never document/transport time.
   available?: boolean;
   availability?: 'available' | 'partial' | 'unavailable';
-  source_updated_at?: string | null;
-  estimated_observation_at?: string | null;
-  source_delay_hours?: number | null;
-  timestamp_basis?: 'source_update_minus_delay' | 'demo' | null;
+  timestamp_basis?: 'chart_axis' | 'demo' | null;
   is_historical?: boolean;
   availability_reason?: string;
   fundamental: { frequency: number | null; amplitude: number | null; quality: string };
   mode2: { frequency: number | null; amplitude: number | null; quality: string };
   mode3: { frequency: number | null; amplitude: number | null; quality: string };
-  mode4: { frequency: number | null; amplitude: number | null; quality: string };
-  mode5: { frequency: number | null; amplitude: number | null; quality: string };
   quality: string;
   source: string;
   source_url?: string;
   source_type?: string;
   collected_at?: string;
   processing_method?: string;
-  processing_version?: string;
   derived_from_image?: boolean;
   is_primary_measurement?: boolean;
   is_demo?: boolean;
-  relativeIntensity?: {
-    value: number;
-    scale: string;
-    calibrated: boolean;
-    source: string;
-  };
 }
 
 export interface ProviderResponse<T> {

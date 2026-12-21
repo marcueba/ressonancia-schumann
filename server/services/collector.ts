@@ -30,10 +30,9 @@ export async function runCollector(): Promise<CollectorResult> {
     // 1. Obtém a leitura atual
     const result = await tomskProvider.getCurrent();
 
-    // A successfully parsed document can explicitly contain no observation.
-    // Preserve the no-data job result; transport/parser failures remain errors.
+    // The chart was read but had no reliable F1; transport and reading failures remain errors.
     if (result.data?.available === false && result.data.availability === 'unavailable') {
-      console.log('[Collector] Documento da fonte sem observação válida.');
+      console.log('[Collector] Gráfico da fonte sem leitura confiável.');
       return 'no_valid_observation';
     }
     
@@ -49,25 +48,18 @@ export async function runCollector(): Promise<CollectorResult> {
       return 'no_valid_observation';
     }
 
-    // A source timestamp is preferred. When the source gives none, the
-    // estimate shown on the site (source update minus the image delay) is
-    // persisted with timestamp_is_estimated = true, so it is never presented
-    // as an observed time. A "last known" fallback document is not a new
-    // reading and is never stored under a new estimated time.
-    const observed = isValidObservationTime(data.timestamp);
-    const estimated = !observed && data.timestamp_basis === 'source_update_minus_delay'
-      && data.quality !== 'ultima_conhecida' && isValidObservationTime(data.estimated_observation_at);
-    if (!observed && !estimated) {
-      console.log('[Collector] Ausência de observação válida (sem horário da fonte nem estimativa).');
+    // The time comes from the axis of the SOS-70 chart. Without it, nothing is stored.
+    const timestamp = data.timestamp;
+    if (!isValidObservationTime(timestamp)) {
+      console.log('[Collector] Ausência de observação válida (sem horário da fonte).');
       return 'no_valid_observation';
     }
-    const timestamp = (observed ? data.timestamp : data.estimated_observation_at) as string;
 
     // 7. Preparar payload de inserção (Normalizado)
     const payload = {
       station_id: data.stationId,
-      timestamp, // Horário da observação: da fonte ou estimado (ver timestamp_is_estimated)
-      timestamp_is_estimated: !observed,
+      timestamp, // Horário lido no eixo do gráfico da estação
+      timestamp_is_estimated: false,
       collected_at: data.collected_at,
       quality: data.quality,
       f1_hz: data.fundamental.frequency,
@@ -78,7 +70,7 @@ export async function runCollector(): Promise<CollectorResult> {
       processor: data.processing_method,
     };
 
-    console.log(`[Schumann Job] horário ${observed ? 'da fonte' : 'estimado'}: ${timestamp}`);
+    console.log(`[Schumann Job] horário da fonte: ${timestamp}`);
 
     if (supabase) {
       const { error, data: insertedData } = await supabase.from('measurements').upsert(payload, { 

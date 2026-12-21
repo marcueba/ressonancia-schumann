@@ -31,8 +31,6 @@ export interface Station extends StationDefinition {
   quality: string | null;
   // A source observation timestamp only; never request time or an image's day-only period.
   lastUpdate: string | null;
-  sourceUpdatedAt: string | null;
-  estimatedObservationAt: string | null;
   checkedAt: string | null;
   isHistorical: boolean | null;
   errorCode: string | null;
@@ -42,16 +40,16 @@ export interface Station extends StationDefinition {
 // Union of the existing API and page identifiers. A reference is not an integration.
 export const STATION_CATALOG: readonly StationDefinition[] = [
   { id: 'tomsk', name: 'Tomsk', country: 'Rússia', latitude: 56.4977, longitude: 84.9744,
-    dataSource: 'Tomsk / SOS-70 — JSON derivado externo', license: 'Não especificada pela fonte',
-    apiEndpoint: 'https://ressonanciaschumannhoje.com/dados/schumann.json', referenceUrl: 'https://sos70.ru/',
-    type: 'Espectrograma ELF / parâmetros derivados externamente', role: 'Fonte numérica configurada no site', integration: 'numeric_connected',
+    dataSource: 'Tomsk State University, SOS-70', license: 'Uso autorizado com citação da fonte',
+    apiEndpoint: 'https://sos70.ru/provider.php?file=srf.jpg', referenceUrl: 'https://sos70.ru/',
+    type: 'Espectrograma ELF e gráfico de frequências F1–F4', role: 'Fonte das frequências F1, F2 e F3 do site', integration: 'numeric_connected',
     metadataNote: 'A disponibilidade abaixo descreve o produto consultado pelo site, não o funcionamento físico da estação.',
-    rights: { rawData: null, images: null } },
+    rights: { rawData: null, images: 'Uso autorizado no site e no cartão, com citação da fonte.' } },
   { id: 'bgs', name: 'BGS Eskdalemuir', country: 'Reino Unido', latitude: 55.314, longitude: -3.206,
     dataSource: 'British Geological Survey', license: 'JPEGs: permissão não comercial específica; dados brutos: OGL',
     apiEndpoint: 'https://geomag.bgs.ac.uk/', referenceUrl: BGS_SOURCE_PAGE_URL,
     type: 'Magnetômetros de indução — espectrogramas diários ELF', role: 'Painel visual independente; sem números conectados', integration: 'visual_independent',
-    metadataNote: 'Hash verificado comprova a integridade do arquivo, não uma classificação de qualidade científica.',
+    metadataNote: 'A data mostrada é a inscrita na própria imagem.',
     rights: { rawData: 'OGL dos dados brutos; não se estende aos JPEGs reproduzidos.', images: 'Reprodução não comercial autorizada, com crédito por imagem. Uso comercial exige autorização separada.' } },
   { id: 'cumiana', name: 'Cumiana', country: 'Itália', latitude: null, longitude: null,
     dataSource: 'Renato Romero / VLF.it (referência legada)', license: 'Termos de uso não confirmados',
@@ -81,7 +79,7 @@ export const STATION_CATALOG: readonly StationDefinition[] = [
 
 export const STATION_STATUS_LABELS: Record<StationStatus, string> = {
   numeric_available: 'Dados numéricos disponíveis', numeric_unavailable: 'Produto numérico sem observações válidas',
-  visual_available: 'Imagem verificada disponível', visual_unavailable: 'Sem imagem verificada disponível', not_integrated: 'Não integrado ao site', reference: 'Referência informativa',
+  visual_available: 'Imagem disponível', visual_unavailable: 'Sem imagem disponível', not_integrated: 'Não integrado ao site', reference: 'Referência informativa',
   query_failed: 'Falha de consulta ao produto', unknown: 'Estado não confirmado',
   online: 'Estado legado: online', atraso: 'Estado legado: atraso', offline: 'Estado legado: offline',
 };

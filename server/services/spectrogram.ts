@@ -134,11 +134,12 @@ export async function decodeJpegWhenAvailable(image: Buffer, signal: AbortSignal
   await decodeJpeg(image, signal);
 }
 
-/** Fixed upstream only. Optional arguments are for isolated tests, never request parameters. */
+/** Fixed SOS-70 products only: the spectrogram by default, or the frequency chart. Never a request parameter. */
 export async function fetchTomskSpectrogram(
   fetchSource: typeof fetch = fetch,
   limits = { timeoutMs: TIMEOUT_MS, maxBytes: MAX_BYTES },
   externalSignal?: AbortSignal,
+  url = TOMSK_URL,
 ): Promise<Buffer> {
   if (externalSignal?.aborted) throw requestCancelled();
   const controller = new AbortController();
@@ -163,7 +164,7 @@ export async function fetchTomskSpectrogram(
   try {
     let response: Response;
     try {
-      const pendingResponse = Promise.resolve(fetchSource(TOMSK_URL, {
+      const pendingResponse = Promise.resolve(fetchSource(url, {
         signal: controller.signal,
         redirect: 'manual',
         headers: {
