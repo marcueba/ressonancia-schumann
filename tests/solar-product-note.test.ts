@@ -12,10 +12,11 @@ const day: SolarProductMetadata = { state: 'partial', sourceUrl: source, observe
 test('a source calendar day remains a day, never a fabricated observation hour', () => {
   const html = renderToStaticMarkup(createElement(SolarProductNote, { metadata: day, fallbackTime: '2031-02-03T12:34:00Z' }));
   assert.match(html, /08\/11\/2026/);
-  assert.match(html, /Hora de observação não informada/);
+  assert.match(html, /Dado diário do produto: 08\/11\/2026/);
+  assert.doesNotMatch(html, /Hora de observação não informada/);
   assert.doesNotMatch(html, /00:00|12:34|2031|Última atualização/);
-  assert.equal(formatProductDay('2026-02-30'), 'Data não informada');
-  assert.equal(formatProductDay('2026-11-08T00:00:00Z'), 'Data não informada');
+  assert.equal(formatProductDay('2026-02-30'), null);
+  assert.equal(formatProductDay('2026-11-08T00:00:00Z'), null);
 });
 
 test('catalogue begin time and its own source are distinct from a live GOES sample', () => {

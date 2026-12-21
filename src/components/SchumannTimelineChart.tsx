@@ -3,6 +3,7 @@ import { HistoricalDataPoint } from '../types';
 import { Card, CardTitle } from './ui/Card';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend } from 'recharts';
 import { CompactSchumannTimeline } from './CompactSchumannTimeline';
+import { SCHUMANN_MODES, modeDot, utcTick } from './schumannModes';
 
 export type Range = '24h' | '7d' | '30d' | '90d' | '1y';
 
@@ -38,9 +39,10 @@ export function SchumannTimelineChart({
     try {
       const d = new Date(isoStr);
       const opts: Intl.DateTimeFormatOptions = detailed 
-        ? { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }
-        : { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' };
-      return new Intl.DateTimeFormat('pt-BR', opts).format(d).replace(',', '');
+        ? { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' }
+        : { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' };
+      // Same zone as the overview: UTC, always labelled.
+      return `${new Intl.DateTimeFormat('pt-BR', opts).format(d).replace(',', '')} UTC`;
     } catch {
       return '';
     }
@@ -64,10 +66,19 @@ export function SchumannTimelineChart({
 
   const rangeLabel = RANGES.find(r => r.value === range)?.label || '';
 
-  const CustomTooltip = ({ active, payload, label }: any) => {
+  // Points on a real time axis: x = milliseconds, spaced by the actual time between readings.
+  const points = useMemo(() => data.map(point => ({ ...point, time: Date.parse(point.timestamp) }))
+    .filter(point => Number.isFinite(point.time)), [data]);
+  const first = points[0]?.time ?? 0;
+  const last = points[points.length - 1]?.time ?? 0;
+  const span = last - first;
+  const hasEstimated = data.some(point => point.timestampIsEstimated);
+
+  const CustomTooltip = ({ active, payload }: any) => {
     if (active && payload && payload.length) {
-      const point = data.find(d => d.timestamp === label);
+      const point = payload[0]?.payload as HistoricalDataPoint | undefined;
       if (!point) return null;
+      const label = point.timestamp;
 
       // Because recharts might pass multiple payloads if multiple series overlap perfectly on X,
       // but here we just show the selected one, or we show all lines for this timestamp.
@@ -92,13 +103,14 @@ export function SchumannTimelineChart({
           {payload.map((p: any, idx: number) => (
             <div key={idx} className="mb-3">
               <p className="font-bold text-text-main" style={{ color: p.color }}>{p.name}</p>
-              <p className="text-lg text-text-main mb-1">{p.value != null ? `${p.value.toFixed(2)} Hz` : '-'}</p>
+              {p.value != null && <p className="text-lg text-text-main mb-1">{`${p.value.toFixed(2)} Hz`}</p>}
             </div>
           ))}
           
           <div className="text-text-muted mt-3 mb-3 border-t border-border pt-2">
             <p>{dateStr}</p>
-            <p>{timeStr}</p>
+            <p>{timeStr}{parts.length > 2 ? ` ${parts[2]}` : ''}</p>
+            {point.timestampIsEstimated && <p className="mt-1 text-amber-300">Horário estimado (a fonte não informa a hora)</p>}
           </div>
 
           <div className="text-text-muted text-xs space-y-1">
@@ -190,13 +202,16 @@ export function SchumannTimelineChart({
         ) : (
           <div className="h-[400px] w-full min-w-0 px-3 py-6 pt-8 sm:px-6 relative" role="img" aria-label={`Gráfico de frequências F1, F2 e F3 com ${data.length} registros históricos. Apenas frequências presentes são desenhadas; lacunas não são interpoladas.`}>
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={data} margin={{ top: 10, right: 20, bottom: 20, left: 0 }}>
+              <LineChart data={points} margin={{ top: 10, right: 20, bottom: 20, left: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
                 <XAxis 
-                  dataKey="timestamp" 
+                  dataKey="time"
+                  type="number"
+                  scale="time"
+                  domain={span === 0 ? [first - 3_600_000, last + 3_600_000] : [first, last]}
                   stroke="var(--color-text-muted)" 
                   tick={{fill: 'var(--color-text-muted)', fontSize: 12}}
-                  tickFormatter={(val) => formatDate(val)}
+                  tickFormatter={(val) => utcTick(val, span)}
                   minTickGap={30}
                 />
                 <YAxis 
@@ -207,15 +222,15 @@ export function SchumannTimelineChart({
                 />
                 <RechartsTooltip content={<CustomTooltip />} cursor={{ strokeDasharray: '3 3' }} />
                 <Legend verticalAlign="top" height={36} iconType="circle" />
-                <Line type="monotone" name="F1" dataKey="f1" stroke="var(--color-violet, #8b5cf6)" strokeWidth={0} dot={{r: 4, fill: 'var(--color-violet, #8b5cf6)', strokeWidth: 0}} activeDot={{r: 6}} connectNulls={false} isAnimationActive={false} />
-                <Line type="monotone" name="F2" dataKey="f2" stroke="var(--color-cyan, #22d3ee)" strokeWidth={0} dot={{r: 4, fill: 'var(--color-cyan, #22d3ee)', strokeWidth: 0}} activeDot={{r: 6}} connectNulls={false} isAnimationActive={false} />
-                <Line type="monotone" name="F3" dataKey="f3" stroke="var(--color-emerald, #34d399)" strokeWidth={0} dot={{r: 4, fill: 'var(--color-emerald, #34d399)', strokeWidth: 0}} activeDot={{r: 6}} connectNulls={false} isAnimationActive={false} />
+                {SCHUMANN_MODES.map(mode => <Line key={mode.key} type="monotone" name={mode.label} dataKey={mode.key} stroke={mode.color} strokeWidth={0}
+                  dot={modeDot(mode.color, 4)} activeDot={{r: 6, fill: mode.color}} connectNulls={false} isAnimationActive={false} />)}
               </LineChart>
             </ResponsiveContainer>
           </div>
         )}
         <div className="px-6 pb-6 text-xs text-text-muted leading-relaxed">
-          <p>Os pontos representam frequências presentes nos registros persistidos. Campos ausentes e intervalos sem registro não são interpolados.</p>
+          <p>Os pontos representam frequências presentes nos registros persistidos, espaçados pelo tempo real entre as leituras. Campos ausentes e intervalos sem registro não são interpolados. Horários em UTC.</p>
+          {hasEstimated && <p className="mt-1">Círculo vazado: horário estimado (atualização da fonte menos o atraso da imagem), porque a fonte não informa a hora da leitura.</p>}
         </div>
       </Card>
     </div>

@@ -103,6 +103,7 @@ export function renderPage(snapshot) {
   return `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${html(title)}</title>
+<meta name="robots" content="noindex, follow">
 <link rel="canonical" href="${html(canonical)}">
 <meta property="og:type" content="website"><meta property="og:title" content="${html(shareImage ? shareTitle(generatedAt) : title)}">
 <meta property="og:description" content="${html(shareImage ? shareDescription : description)}"><meta property="og:url" content="${html(canonical)}">

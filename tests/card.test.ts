@@ -71,6 +71,7 @@ test('cartão compartilhável usa OG público HTTPS e a miniatura vertical da me
   assert.ok(html.includes(`property="og:url" content="${canonical}"`));
   assert.ok(html.includes(`property="og:image" content="${canonical}/og.png"`));
   assert.ok(html.includes(`src="/cartao/${id}/card.png"`));
+  assert.match(html, /<meta name="robots" content="noindex, follow">/, 'cartão fica fora da busca, mas os links seguem valendo');
   assert.match(html, /Baixar PNG/);
   assert.match(html, /RESSONÂNCIA SCHUMANN/);
   assert.match(html, /Monitoramento Diário da Terra/);

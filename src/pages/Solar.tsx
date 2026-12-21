@@ -114,29 +114,37 @@ function SolarObservations() {
         </p>
 
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          {data.solarWindSpeed != null && (
           <Card className="flex flex-col items-center justify-center py-6 px-4 text-center">
             <div className="text-xs tracking-widest text-text-muted uppercase mb-2">Velocidade</div>
-            <div className="text-3xl font-light text-text-main mb-1">{data.solarWindSpeed != null ? data.solarWindSpeed : '--'} <span className="text-base text-text-muted">km/s</span></div>
+            <div className="text-3xl font-light text-text-main mb-1">{data.solarWindSpeed} <span className="text-base text-text-muted">km/s</span></div>
             <SolarProductNote metadata={data.productMetadata?.windSpeed} fallbackTime={data.solarWindSpeedTimestamp} />
           </Card>
+          )}
 
+          {data.protonDensity != null && (
           <Card className="flex flex-col items-center justify-center py-6 px-4 text-center">
             <div className="text-xs tracking-widest text-text-muted uppercase mb-2">Densidade de Prótons</div>
-            <div className="text-3xl font-light text-text-main mb-1">{data.protonDensity != null ? data.protonDensity : '--'} <span className="text-base text-text-muted">p/cm³</span></div>
+            <div className="text-3xl font-light text-text-main mb-1">{data.protonDensity} <span className="text-base text-text-muted">p/cm³</span></div>
             <SolarProductNote metadata={data.productMetadata?.density} fallbackTime={data.protonDensityTimestamp} />
           </Card>
+          )}
 
+          {data.bz != null && (
           <Card className="flex flex-col items-center justify-center py-6 px-4 text-center">
             <div className="text-xs tracking-widest text-text-muted uppercase mb-2">IMF Bz</div>
-            <div className="text-3xl font-light text-text-main mb-1">{data.bz != null ? data.bz : '--'} <span className="text-base text-text-muted">nT</span></div>
+            <div className="text-3xl font-light text-text-main mb-1">{data.bz} <span className="text-base text-text-muted">nT</span></div>
             <SolarProductNote metadata={data.productMetadata?.bz} fallbackTime={data.bzTimestamp} />
           </Card>
+          )}
 
+          {data.bt != null && (
           <Card className="flex flex-col items-center justify-center py-6 px-4 text-center">
             <div className="text-xs tracking-widest text-text-muted uppercase mb-2">IMF Bt (Total)</div>
-            <div className="text-3xl font-light text-text-main mb-1">{data.bt != null ? data.bt : '--'} <span className="text-base text-text-muted">nT</span></div>
+            <div className="text-3xl font-light text-text-main mb-1">{data.bt} <span className="text-base text-text-muted">nT</span></div>
             <SolarProductNote metadata={data.productMetadata?.bt} fallbackTime={data.btTimestamp} />
           </Card>
+          )}
         </div>
       </div>
 

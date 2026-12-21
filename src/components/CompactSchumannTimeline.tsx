@@ -4,6 +4,7 @@ import type { Range } from './SchumannTimelineChart';
 import { isSchumannFrequency } from '../../shared/schumann';
 import { formatObservationTime } from '../utils/observationTime';
 import { formatSeriesInterval, seriesTime } from '../utils/chartSeries';
+import { SCHUMANN_MODES, modeDot } from './schumannModes';
 
 interface CompactSchumannTimelineProps {
   data: HistoricalDataPoint[];
@@ -13,11 +14,7 @@ interface CompactSchumannTimelineProps {
   onRangeChange?: (range: Range) => void;
 }
 
-const modes = [
-  { key: 'f1', label: 'F1', color: '#67e8dc' },
-  { key: 'f2', label: 'F2', color: '#fcd56a' },
-  { key: 'f3', label: 'F3', color: '#c58bef' },
-] as const;
+const modes = SCHUMANN_MODES;
 
 export function CompactSchumannTimeline({ data, loading, error, range, onRangeChange }: CompactSchumannTimelineProps) {
   const points = data.flatMap(point => {
@@ -59,10 +56,11 @@ export function CompactSchumannTimeline({ data, loading, error, range, onRangeCh
                   {modes.map(mode => isSchumannFrequency(point[mode.key]) && <p key={mode.key} style={{ color: mode.color }}>{mode.label}: {point[mode.key].toFixed(2)} Hz</p>)}
                   <p className="mt-2 text-text-muted">{formatObservationTime(point.timestamp, 'UTC')}</p>
                   <p className="mt-1 text-text-muted">Fonte: {point.sourceType || 'Não identificada'}</p>
+                  {point.timestampIsEstimated && <p className="mt-1 text-amber-300">Horário estimado</p>}
                   {point.derivedFromImage && <p className="mt-1 text-amber-300">Derivado de espectrograma</p>}
                 </div> : null;
               }} />
-              {modes.map(mode => <Line key={mode.key} dataKey={mode.key} name={mode.label} stroke={mode.color} strokeWidth={0} dot={{ r: 3, fill: mode.color, strokeWidth: 0 }} activeDot={{ r: 5 }} connectNulls={false} isAnimationActive={false} />)}
+              {modes.map(mode => <Line key={mode.key} dataKey={mode.key} name={mode.label} stroke={mode.color} strokeWidth={0} dot={modeDot(mode.color, 3)} activeDot={{ r: 5 }} connectNulls={false} isAnimationActive={false} />)}
             </LineChart>
           </ResponsiveContainer>
         </div>

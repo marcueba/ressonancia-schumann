@@ -79,9 +79,20 @@ test('collector revalidates before upsert and preserves source time and deduplic
     assert.equal(await runCollector(), 'error');
     assert.equal(writes.length, 0);
     tomskProvider.getCurrent = async () => ({ success: true, timestamp: null,
-      data: { ...data, timestamp: null, estimated_observation_at: '2026-09-30T11:00:00Z', timestamp_basis: 'source_update_minus_delay' } });
+      data: { ...data, timestamp: null, quality: 'ultima_conhecida', estimated_observation_at: '2026-09-30T10:00:00Z', timestamp_basis: 'source_update_minus_delay' } });
     assert.equal(await runCollector(), 'no_valid_observation');
-    assert.equal(writes.length, 0, 'an estimate never becomes a persisted timestamp/deduplication key');
+    assert.equal(writes.length, 0, 'a last-known fallback is never stored under a new estimated time');
+    tomskProvider.getCurrent = async () => ({ success: true, timestamp: null,
+      data: { ...data, timestamp: null, estimated_observation_at: '2099-01-01T00:00:00Z', timestamp_basis: 'source_update_minus_delay' } });
+    assert.equal(await runCollector(), 'no_valid_observation');
+    assert.equal(writes.length, 0, 'a future estimate is rejected');
+    tomskProvider.getCurrent = async () => ({ success: true, timestamp: null,
+      data: { ...data, timestamp: null, estimated_observation_at: '2026-09-30T10:00:00.000Z', timestamp_basis: 'source_update_minus_delay' } });
+    assert.equal(await runCollector(), 'persisted');
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].payload.timestamp, '2026-09-30T10:00:00.000Z');
+    assert.equal(writes[0].payload.timestamp_is_estimated, true, 'an estimate is always marked as estimated');
+    writes.length = 0;
     for (const timestamp of ['', 'invalid', '2099-01-01T00:00:00Z']) {
       tomskProvider.getCurrent = async () => ({ success: true, timestamp, data: { ...data, timestamp } });
       assert.equal(await runCollector(), 'no_valid_observation');
@@ -90,6 +101,7 @@ test('collector revalidates before upsert and preserves source time and deduplic
     tomskProvider.getCurrent = async () => ({ success: true, timestamp: data.timestamp, data });
     assert.equal(await runCollector(), 'persisted');
     assert.equal(writes[0].payload.timestamp, data.timestamp);
+    assert.equal(writes[0].payload.timestamp_is_estimated, false, 'a source time is not marked as estimated');
     assert.equal(writes[0].payload.collected_at, data.collected_at);
     assert.equal(writes[0].url.searchParams.get('on_conflict')?.replace(/\s/g, ''), 'station_id,timestamp');
     assert.equal(await runCollector(), 'already_exists');

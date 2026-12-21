@@ -30,7 +30,7 @@ export function createHistoryHandler(clientFactory = createClient, env = process
     try {
       const client = clientFactory(url, key);
       let query = client.from('measurements')
-        .select('timestamp, f1_hz, f2_hz, f3_hz, quality, source_type, derived_from_image, processor')
+        .select('*') // tolerates databases without the newer timestamp_is_estimated column
         .order('timestamp', { ascending: true });
       if (typeof month === 'string') {
         const [year, number] = month.split('-').map(Number);
@@ -50,10 +50,22 @@ export function createHistoryHandler(clientFactory = createClient, env = process
         timestamp: row.timestamp, f1: row.f1_hz, f2: row.f2_hz, f3: row.f3_hz,
         quality: row.quality, sourceType: row.source_type,
         derivedFromImage: row.derived_from_image, processor: row.processor,
+        timestampIsEstimated: row.timestamp_is_estimated === true,
       })));
     } catch {
       console.warn('[API History] history_unavailable');
       unavailable();
     }
   };
+}
+
+/** Timestamp of the newest stored measurement, or null when it cannot be read. Read-only. */
+export async function readLatestHistoryTimestamp(clientFactory = createClient, env = process.env): Promise<string | null> {
+  let url = env.VITE_SUPABASE_URL || env.SUPABASE_URL || '';
+  const key = env.SUPABASE_SERVICE_ROLE_KEY || env.VITE_SUPABASE_ANON_KEY || env.SUPABASE_ANON_KEY;
+  if (!url || !key) return null;
+  if (!url.startsWith('http')) url = `https://${url}.supabase.co`;
+  const { data, error } = await clientFactory(url, key).from('measurements').select('timestamp')
+    .order('timestamp', { ascending: false }).limit(1);
+  return !error && Array.isArray(data) && typeof data[0]?.timestamp === 'string' ? data[0].timestamp : null;
 }

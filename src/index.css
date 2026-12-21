@@ -115,6 +115,17 @@ body {
   margin-block: 0;
 }
 @media (max-width: 639px) {
+  /* Celular: Tomsk, BGS Norte e BGS Leste em quadros da mesma altura, um por
+     linha. A imagem de Tomsk (muito larga) mantém a altura e rola na
+     horizontal, começando pelos dados mais recentes (à direita). */
+  [data-overview-tiles] { grid-template-columns: minmax(0, 1fr); }
+  [data-overview-tiles] [data-overview-frame] { height: 200px; max-height: none; aspect-ratio: auto; }
+  [data-overview-channel="tomsk"] [data-overview-frame]:not([role]) {
+    overflow-x: auto; overflow-y: hidden; direction: rtl; overscroll-behavior-x: contain;
+  }
+  [data-overview-channel="tomsk"] [data-overview-frame] img {
+    direction: ltr; height: 100%; width: auto; max-width: none;
+  }
   [data-overview-tiles] > [data-overview-channel="tomsk"] {
     margin-inline: -12px;
   }

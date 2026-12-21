@@ -44,15 +44,30 @@ export async function runCollector(): Promise<CollectorResult> {
 
     const data = result.data;
 
-    if (!Number.isFinite(data.fundamental.frequency) || !isValidObservationTime(data.timestamp)) {
-      console.log('[Collector] Ausência de observação válida (F1 ou timestamp da fonte inválido).');
+    if (!Number.isFinite(data.fundamental.frequency)) {
+      console.log('[Collector] Ausência de observação válida (F1 inválido).');
       return 'no_valid_observation';
     }
+
+    // A source timestamp is preferred. When the source gives none, the
+    // estimate shown on the site (source update minus the image delay) is
+    // persisted with timestamp_is_estimated = true, so it is never presented
+    // as an observed time. A "last known" fallback document is not a new
+    // reading and is never stored under a new estimated time.
+    const observed = isValidObservationTime(data.timestamp);
+    const estimated = !observed && data.timestamp_basis === 'source_update_minus_delay'
+      && data.quality !== 'ultima_conhecida' && isValidObservationTime(data.estimated_observation_at);
+    if (!observed && !estimated) {
+      console.log('[Collector] Ausência de observação válida (sem horário da fonte nem estimativa).');
+      return 'no_valid_observation';
+    }
+    const timestamp = (observed ? data.timestamp : data.estimated_observation_at) as string;
 
     // 7. Preparar payload de inserção (Normalizado)
     const payload = {
       station_id: data.stationId,
-      timestamp: data.timestamp, // O timestamp original da observação
+      timestamp, // Horário da observação: da fonte ou estimado (ver timestamp_is_estimated)
+      timestamp_is_estimated: !observed,
       collected_at: data.collected_at,
       quality: data.quality,
       f1_hz: data.fundamental.frequency,
@@ -63,7 +78,7 @@ export async function runCollector(): Promise<CollectorResult> {
       processor: data.processing_method,
     };
 
-    console.log(`[Schumann Job] timestamp da fonte: ${data.timestamp}`);
+    console.log(`[Schumann Job] horário ${observed ? 'da fonte' : 'estimado'}: ${timestamp}`);
 
     if (supabase) {
       const { error, data: insertedData } = await supabase.from('measurements').upsert(payload, { 
@@ -96,3 +111,13 @@ export async function runCollector(): Promise<CollectorResult> {
 }
 
 
+
+/** Hours since the newest stored measurement, or null when it cannot be read. */
+export async function latestMeasurementAgeHours(now = Date.now()): Promise<number | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.from('measurements').select('timestamp')
+    .order('timestamp', { ascending: false }).limit(1);
+  if (error || !Array.isArray(data) || !data[0]?.timestamp) return null;
+  const latest = Date.parse(data[0].timestamp);
+  return Number.isFinite(latest) ? (now - latest) / 3_600_000 : null;
+}

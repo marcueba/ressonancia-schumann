@@ -99,7 +99,7 @@ export function CurrentResonance() {
             {data && (
               <div className="pt-4 border-t border-border/50 text-xs text-text-muted flex flex-col gap-2 sm:flex-row sm:justify-between">
                 <SchumannTimes data={data} zone="UTC" />
-                <span>Estação: {data.source || 'Não informada'}</span>
+                {data.source && <span>Estação: {data.source}</span>}
               </div>
             )}
           </div>

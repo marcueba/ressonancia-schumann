@@ -10,8 +10,9 @@ import { noaaProvider } from "./server/providers/NoaaProvider";
 import { installStaticPages } from "./server/services/static-pages";
 import { installCardPages } from "./server/services/card-pages";
 import { sendHealth } from './server/services/healthz.mjs';
+import { createFreshnessMonitor } from './server/services/freshness.mjs';
 import { getERIState } from "./server/services/eri";
-import { createHistoryHandler } from "./server/services/history";
+import { createHistoryHandler, readLatestHistoryTimestamp } from "./server/services/history";
 import { serveTomskSpectrogram } from "./server/services/spectrogram";
 import { createBgsSpectrogramService } from "./server/services/bgs-spectrogram";
 import { createRobotsHandler, createSitemapHandler } from "./server/services/sitemap";
@@ -65,8 +66,10 @@ async function startServer() {
     next();
   });
 
-  app.get('/healthz', (req, res, next) => {
-    if (!sendHealth(req, res)) next();
+  // Assigned once the data services exist; checks only run against live data.
+  let freshnessMonitor: ReturnType<typeof createFreshnessMonitor> | null = null;
+  app.get(['/healthz', '/healthz/dados'], (req, res, next) => {
+    if (!sendHealth(req, res, () => freshnessMonitor?.snapshot() ?? null)) next();
   });
 
   app.use('/api', (req, res, next) => {
@@ -105,6 +108,21 @@ async function startServer() {
     getTomskCurrent: () => tomskProvider.getCurrent(),
     getBgsMetadata: () => bgsSpectrogramService.getMetadata(),
   });
+
+  if (process.env.DATA_MODE === 'live' && process.env.PRERENDER !== 'true') {
+    freshnessMonitor = createFreshnessMonitor({
+      getHistoryLatest: () => readLatestHistoryTimestamp(),
+      getTomskUpdated: async () => {
+        const { data } = await tomskProvider.getCurrent();
+        return data?.source_updated_at ?? data?.timestamp ?? null;
+      },
+      getBgsDates: async () => {
+        const metadata = await bgsSpectrogramService.getMetadata();
+        return Object.values(metadata.channels ?? {}).map((channel: any) => channel?.observedPeriod?.date ?? null);
+      },
+    });
+    freshnessMonitor.refresh();
+  }
 
   // API Config
   app.get("/api/config", (req, res) => {

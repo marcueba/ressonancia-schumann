@@ -10,7 +10,7 @@ import { OverviewSpectrograms } from '../components/OverviewSpectrograms';
 import { XRayChart } from '../components/XRayChart';
 import { KpChart, prepareKpChart } from '../components/KpChart';
 import { LinearTrendChart } from '../components/LinearTrendChart';
-import { formatNoaaObservationTime, formatObservationTime } from '../utils/observationTime';
+import { formatNoaaObservationTime, formatObservationTime, parseObservationTime } from '../utils/observationTime';
 import { displayFrequency, schumannAvailability, schumannStatus } from '../utils/schumannState';
 import { isPositiveFlux } from '../utils/xrayData';
 import { isSchumannFrequency } from '../../shared/schumann';
@@ -35,7 +35,13 @@ function OverviewCard({ id, title, href, source, children }: {
 }
 
 function ObservationTime({ value }: { value?: string | null }) {
+  // Without a valid time the line is left out (no "indisponível" placeholder).
+  if (!parseObservationTime(typeof value === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(value) ? `${value.replace(' ', 'T')}Z` : value)) return null;
   return <p className="mt-1 text-[11px] leading-4 text-text-muted">{formatNoaaObservationTime(value, 'UTC')}</p>;
+}
+
+function isNumber(value: number | null | undefined): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
 }
 
 function decimal(value: number | null | undefined, digits = 1) {
@@ -76,15 +82,15 @@ export function OverviewView({ current, solar, geo, loading, historyData, histor
 
     <div className="overview-grid">
       <OverviewCard id="campo-elf" title="Dados ELF" href="/atual">
-        <div className="overview-frequencies" aria-label="Frequências derivadas da fonte secundária">
-          {modes.map((value, index) => <div key={index} className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        {hasNumeric && <div className="overview-frequencies" aria-label="Frequências derivadas da fonte secundária">
+          {modes.map((value, index) => isSchumannFrequency(value) && <div key={index} className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <span className="text-sm font-medium text-text-muted">F{index + 1}</span>
             <span className="whitespace-nowrap text-xl font-semibold tabular-nums text-primary 2xl:text-2xl">
-              {hasNumeric ? displayFrequency(value, 2).replace('.', ',') : '—'}
-              {hasNumeric && isSchumannFrequency(value) && <span className="ml-1 text-sm font-normal">Hz</span>}
+              {displayFrequency(value, 2).replace('.', ',')}
+              <span className="ml-1 text-sm font-normal">Hz</span>
             </span>
           </div>)}
-        </div>
+        </div>}
         <div className="mb-3 space-y-1 text-xs leading-4 text-text-muted" role="status">
           <p>{loading.current ? 'Consultando frequências derivadas…' : schumannStatus(current)}{hasNumeric && ` · ${current?.source || 'Fonte não identificada'} · independente do BGS.`}</p>
           {hasNumeric && <>
@@ -105,19 +111,19 @@ export function OverviewView({ current, solar, geo, loading, historyData, histor
               <div className="overview-solar-grid">
                 <div className="min-w-0">
                   <h3 className="text-sm text-text-muted">Raios X · GOES</h3>
-                  <p className="overview-indicator text-primary">{isPositiveFlux(xray?.flux) ? xray?.flareClass : '—'}</p>
+                  {isPositiveFlux(xray?.flux) && <p className="overview-indicator text-primary">{xray?.flareClass}</p>}
                   <ObservationTime value={xray?.timestamp} />
-                  <XRayChart data={solar.xrayHistory ?? []} unavailableReason="Histórico indisponível" compact />
+                  <XRayChart data={solar.xrayHistory ?? []} compact />
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-sm text-text-muted">Vento solar</h3>
-                  <p className="overview-indicator text-gold">{decimal(solar.solarWindSpeed, 0)} <span className="text-sm font-normal">km/s</span></p>
+                  {isNumber(solar.solarWindSpeed) && <p className="overview-indicator text-gold">{decimal(solar.solarWindSpeed, 0)} <span className="text-sm font-normal">km/s</span></p>}
                   <ObservationTime value={solar.solarWindSpeedTimestamp ?? solar.solarWindTimestamp} />
                   <LinearTrendChart data={solar.solarWindHistory ?? []} unit="km/s" label="Vento solar" color="var(--color-gold)" compact />
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-sm text-text-muted">Bz</h3>
-                  <p className="overview-indicator text-sky-300">{decimal(solar.bz)} <span className="text-sm font-normal">nT</span></p>
+                  {isNumber(solar.bz) && <p className="overview-indicator text-sky-300">{decimal(solar.bz)} <span className="text-sm font-normal">nT</span></p>}
                   <ObservationTime value={solar.bzTimestamp ?? solar.imfTimestamp} />
                   <LinearTrendChart data={solar.bzHistory ?? []} unit="nT" label="Bz" color="#7dd3fc" compact />
                 </div>
@@ -133,7 +139,7 @@ export function OverviewView({ current, solar, geo, loading, historyData, histor
               <div className="overview-kp-grid">
                 <div className="min-w-0">
                   <h3 className="text-sm text-text-muted">Índice Kp</h3>
-                  <p className="mt-2 text-5xl font-light tabular-nums text-primary">{decimal(geo.currentKp)}</p>
+                  {isNumber(geo.currentKp) && <p className="mt-2 text-5xl font-light tabular-nums text-primary">{decimal(geo.currentKp)}</p>}
                   <p className="mt-2 text-xs text-text-muted">{geo.status}</p>
                   <ObservationTime value={geo.timestamp ?? lastKp?.time_tag} />
                 </div>

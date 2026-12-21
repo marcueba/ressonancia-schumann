@@ -31,7 +31,7 @@ test('valid and partial values retain their own source, date and availability st
   const partial = render(data([null, 14.3, null, null, null]));
   assert.match(partial, /Dados derivados parciais/);
   assert.match(partial, /14\.3/);
-  assert.match(partial, /Horário da medição não informado pela fonte/);
+  assert.doesNotMatch(partial, /não informad/i, 'sem horário, a linha sai da tela');
   assert.doesNotMatch(partial, /Sem nova observação válida/);
 });
 

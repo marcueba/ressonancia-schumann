@@ -65,3 +65,23 @@ test('the 90-day action appears only for a successful empty non-90-day selection
   const records: HistoricalDataPoint[] = [{ timestamp: '2026-10-01T12:00:00Z', f1: null, f2: 14.1, f3: null, quality: 'isolated', sourceType: 'derived_spectrogram', derivedFromImage: true, processor: 'test' }];
   assert.doesNotMatch(render(records, '7d'), /Ver 90 dias|Nenhum registro disponível/);
 });
+
+test('Histórico: datas em UTC, eixo de tempo real e horário estimado identificado', async () => {
+  const { utcTick, modeDot, SCHUMANN_MODES } = await import('../src/components/schumannModes');
+  const day = 86_400_000;
+  assert.equal(utcTick(Date.parse('2026-09-24T20:35:00Z'), 6 * day), '24/09', 'períodos longos mostram a data');
+  assert.equal(utcTick(Date.parse('2026-09-24T20:35:00Z'), day), '24/09 20:35', 'períodos curtos mostram data e hora');
+  assert.deepEqual(SCHUMANN_MODES.map(m => m.color), ['#67e8dc', '#fcd56a', '#c58bef'], 'mesmas cores da home');
+  const filled = renderToStaticMarkup(createElement('svg', null, modeDot('#67e8dc', 4)({ cx: 1, cy: 1, value: 7.8, payload: {}, index: 0 })));
+  const hollow = renderToStaticMarkup(createElement('svg', null, modeDot('#67e8dc', 4)({ cx: 1, cy: 1, value: 7.8, payload: { timestampIsEstimated: true }, index: 0 })));
+  assert.match(filled, /fill="#67e8dc"/);
+  assert.match(hollow, /fill="none"[^>]*data-estimated="true"/);
+  const base = { f1: 7.8, f2: 14.1, f3: 20.1, quality: 'ok', sourceType: 'derived_spectrogram', processor: 'x', derivedFromImage: true };
+  const html = render([
+    { ...base, timestamp: '2026-12-20T10:00:00Z', timestampIsEstimated: true },
+    { ...base, timestamp: '2026-12-20T13:00:00Z', timestampIsEstimated: true },
+  ], '24h');
+  assert.match(html, /20\/12\/2026 10:00 UTC/, 'primeiro registro em UTC, com o fuso escrito');
+  assert.match(html, /Círculo vazado: horário estimado/);
+  assert.match(html, /Horários em UTC/);
+});

@@ -21,6 +21,8 @@ const CustomTooltip = ({ active, payload }: { active?: boolean; payload?: { payl
 export function XRayChart({ data, unavailableReason, compact = false }: XRayChartProps) {
   const points = prepareXRayHistory(data || []).map(point => ({ ...point, time: Date.parse(point.time_tag) }));
   const validCount = points.filter(point => isPositiveFlux(point.flux)).length;
+  // On the overview, an empty series leaves the chart out instead of an "indisponível" box.
+  if (!validCount && compact) return null;
   if (!validCount) return <div className={`${compact ? 'h-[100px]' : 'h-64 border border-border/50 rounded-lg bg-surface-hover/10'} flex items-center justify-center`}>
     <p className={`text-text-muted ${compact ? 'text-xs' : 'text-sm'}`}>{unavailableReason || (compact ? 'Histórico indisponível' : 'Nenhum fluxo de raios X positivo e válido disponível para o gráfico.')}</p>
   </div>;
