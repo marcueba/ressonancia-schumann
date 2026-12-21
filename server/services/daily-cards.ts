@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
+import { siteDatabase } from './site-database';
 
 export interface DailyCard {
   card_date: string; generated_at: string; card_path: string; share_path: string; thumb_path: string;
@@ -17,11 +18,9 @@ const maxImages = 40; // cerca de 15 MB
 
 /** Leitura dos cartões publicados no Supabase. Falhas devolvem o último valor lido, ou null. */
 export function createDailyCards({ clientFactory = createClient, env = process.env, now = Date.now } = {}) {
-  let url = env.SUPABASE_URL || env.VITE_SUPABASE_URL || '';
-  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  const { url, key } = siteDatabase(env);
   const enabled = env.PRERENDER !== 'true' && env.DATA_MODE === 'live' && Boolean(url && key);
-  if (enabled && !url.startsWith('http')) url = `https://${url}.supabase.co`;
-  const client = enabled ? clientFactory(url, key!, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
+  const client = enabled ? clientFactory(url, key, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
 
   const rows = new Map<string, { value: any; until: number }>();
   async function cached<T>(name: string, load: () => PromiseLike<{ data: T | null; error: unknown }>): Promise<T | null> {
@@ -40,7 +39,7 @@ export function createDailyCards({ clientFactory = createClient, env = process.e
     }
   }
 
-  // A chave de serviço ignora as políticas do banco: o filtro "published" é obrigatório em toda leitura.
+  // As políticas do banco já escondem o que não está publicado; o filtro repete a regra aqui.
   const published = (columns: string) => client!.from('daily_cards').select(columns).eq('published', true);
   const images = new Map<string, Promise<Buffer | null>>();
 
