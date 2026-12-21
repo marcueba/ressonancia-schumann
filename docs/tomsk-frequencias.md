@@ -1,12 +1,12 @@
 # F1, F2 e F3 de Tomsk (SOS-70)
 
-O site lê as frequências do gráfico que a própria estação publica (`srf.jpg`, Tomsk State University, SOS-70): uma linha por modo, três dias, um ponto a cada 15 minutos. O leitor (`server/services/tomsk-frequencies.ts`) usa a posição da linha, a escala e as datas impressas na imagem. É mais preciso do que estimar o pico pelas cores do espectrograma, que foi o caminho da primeira prova de conceito.
+O site lê as frequências do gráfico que a própria estação publica (`srf.jpg`, Tomsk State University, SOS-70): uma linha por modo, três dias, um ponto a cada 15 minutos. O leitor (`server/services/tomsk-frequencies.ts`) usa a posição da linha, a escala e as datas impressas na imagem. Fonte dos dados: Tomsk State University, SOS-70 (https://sos70.ru/).
 
 A hora de cada leitura vem do eixo do gráfico (hora de Tomsk, UTC+7). Por isso ela é gravada com `timestamp_is_estimated = false`, `source_type = sos70_frequency_chart` e o nome do leitor em `processor`. Não há coluna nova no banco.
 
 ## Validação (21/12/2026)
 
-**Contra os números oficiais.** A estação publicou o arquivo numérico de 28/03/2026; as médias de 15 minutos foram comparadas com a leitura da imagem do mesmo dia.
+**Contra os números oficiais.** O arquivo numérico que a estação publica para 28/03/2026 serviu de referência: as médias de 15 minutos foram comparadas com a leitura da imagem do mesmo dia.
 
 | Modo | Erro médio | 95% dos casos até | Maior erro | Pontos comparados | Não lidos |
 | --- | --- | --- | --- | --- | --- |
@@ -14,7 +14,7 @@ A hora de cada leitura vem do eixo do gráfico (hora de Tomsk, UTC+7). Por isso 
 | F2 | 0,010 Hz | 0,024 Hz | 0,108 Hz | 76 | 7 |
 | F3 | 0,014 Hz | 0,045 Hz | 0,079 Hz | 72 | 11 |
 
-**Repetição.** 94 imagens (cópias públicas de janeiro a dezembro de 2026 e as dos últimos dias) foram lidas, sem nenhuma recusa indevida. O mesmo instante, lido em imagens diferentes, variou em média 0,002 Hz em F1, 0,005 Hz em F2 e 0,010 Hz em F3 (no máximo 0,06, 0,14 e 0,21 Hz).
+**Repetição.** 94 imagens do gráfico, de janeiro a dezembro de 2026, foram lidas, sem nenhuma recusa. As imagens não ficam neste repositório. O mesmo instante, lido em imagens diferentes, variou em média 0,002 Hz em F1, 0,005 Hz em F2 e 0,010 Hz em F3 (no máximo 0,06, 0,14 e 0,21 Hz).
 
 **Valores típicos.**
 
