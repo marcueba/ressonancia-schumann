@@ -11,7 +11,7 @@ export interface BgsObservedPeriod {
   label: string;
   date: string;
   year: number;
-  basis: 'image_verified_by_sha256';
+  basis: 'date_read_from_image';
   note?: string;
 }
 export interface BgsChannelMetadata {
