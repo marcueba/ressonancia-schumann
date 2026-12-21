@@ -24,7 +24,7 @@ Um valor que falta sai do cartão. Resultado no `report.json`:
 
 ## Agenda
 
-`.github/workflows/card-daily.yml` está pronto e **desligado**. Horário previsto: 11h30 UTC (8h30 em Brasília), com novas tentativas a cada 15 minutos por duas horas. Para ligar, é preciso autorização do responsável e tirar o comentário das linhas `schedule`. O workflow guarda o cartão por 14 dias como artefato do GitHub e não publica nada no site.
+`.github/workflows/card-daily.yml` está pronto e **desligado**. Horário previsto: 11h30 UTC (8h30 em Brasília), com novas tentativas a cada 15 minutos por duas horas. Para ligar, é preciso autorização do responsável e tirar o comentário das linhas `schedule`. O workflow guarda o cartão por 14 dias como artefato do GitHub e, na agenda ou com a opção `publicar`, envia-o ao Supabase: veja [cartao-supabase.md](cartao-supabase.md).
 
 ## Créditos
 

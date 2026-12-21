@@ -108,6 +108,7 @@ export function renderPage(snapshot) {
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${html(title)}</title>
 <meta name="robots" content="noindex, follow">
+<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="canonical" href="${html(canonical)}">
 <meta property="og:type" content="website"><meta property="og:title" content="${html(shareImage ? shareTitle(generatedAt) : title)}">
 <meta property="og:description" content="${html(shareImage ? shareDescription : description)}"><meta property="og:url" content="${html(canonical)}">

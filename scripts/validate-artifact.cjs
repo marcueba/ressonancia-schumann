@@ -17,7 +17,7 @@ const staticRoutes = ['/', '/atual', '/historico', '/estacoes', '/indice', '/geo
 const routes = ['/', '/indice', '/artigos', '/artigos/o-que-e-ressonancia-schumann',
   '/artigos/ressonancia-schumann-hoje', '/artigos/batimento-cardiaco-da-terra',
   '/historico', '/atual', '/nao-existe-recuperacao'];
-const publicFiles = ['favicon.svg', 'og-article-1.jpg', 'og-article-2.jpg', 'og-article-3.jpg',
+const publicFiles = ['favicon.ico', 'favicon.svg', 'og-article-1.jpg', 'og-article-2.jpg', 'og-article-3.jpg',
   'og-image.jpg', 'og-image.png', 'og-image.svg', 'robots.txt', 'site.webmanifest', 'sitemap.xml'];
 const manifest = require('../server/assets/bgs/manifest.json');
 const { id: cardId } = require('../server/assets/cards/latest.json');
@@ -102,7 +102,7 @@ async function checkPublicArtifact() {
   const bundledAssets = [...new Set([...home.matchAll(/\b(?:src|href)="(\/assets\/[^"\s]+)"/g)].map(match => match[1]))];
   assert.ok(bundledAssets.some(route => route.endsWith('.js')), 'Expected a browser script in the Home');
   assert.ok(bundledAssets.some(route => route.endsWith('.css')), 'Expected a stylesheet in the Home');
-  for (const route of [...bundledAssets, '/favicon.svg', '/sitemap.xml']) {
+  for (const route of [...bundledAssets, '/favicon.ico', '/favicon.svg', '/sitemap.xml']) {
     const response = await readArtifact(route);
     assert.equal(response.status, 200, route);
     assert.ok(response.body.equals(fs.readFileSync(path.join(publicRoot, route.slice(1)))), route);

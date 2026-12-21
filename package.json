@@ -10,6 +10,7 @@
     "card:collect": "tsx scripts/card/coletar.mjs",
     "card:generate": "tsx scripts/card/gerar.mjs",
     "card:daily": "tsx scripts/card/daily.mjs",
+    "card:publish": "tsx scripts/card/publicar.mjs",
     "start": "node dist/server.cjs",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
