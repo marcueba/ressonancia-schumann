@@ -30,7 +30,8 @@ comment on column public.daily_cards.published is 'false tira o cartão do ar, s
 alter table public.daily_cards enable row level security;
 revoke all on public.daily_cards from public, anon, authenticated;
 grant select on public.daily_cards to anon, authenticated;
-grant select, insert on public.daily_cards to service_role;
+-- O service_role já tem todos os privilégios em tabelas novas (padrão do Supabase), e assim ficou em produção.
+grant all on public.daily_cards to service_role;
 
 drop policy if exists "daily_cards: leitura dos publicados" on public.daily_cards;
 create policy "daily_cards: leitura dos publicados"
