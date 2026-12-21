@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import jpeg from 'jpeg-js';
 import { dimensions, resolveData, sha256, validatePng } from '../scripts/card/dados.mjs';
-import { assertPublicEdition, loadSpectrograms, verifiedJpeg } from '../scripts/card/spectrograms.mjs';
+import { loadSpectrograms } from '../scripts/card/edicao-do-dia.mjs';
+import { CHART_FONT } from '../server/services/tomsk-frequencies';
+import { assertCardSpectrograms, assertPublicEdition, axisLabel, cardSpectrogramMetadata, verifiedJpeg } from '../scripts/card/spectrograms.mjs';
 import { shareAsset, shareFilename, shareTitle } from '../scripts/card/share-image.mjs';
 import { renderCard, renderPage } from '../scripts/card/template.mjs';
 
@@ -58,8 +63,7 @@ test('cartão não apresenta valor sem observação comprovada ou com fonte simu
   const missing = resolveData({}, generatedAt);
   for (const format of ['vertical', 'og']) {
     const html = renderCard({ data: missing, generatedAt, css: '', format });
-    assert.equal([...html.matchAll(/data-state="unavailable"/g)].length, 2);
-    assert.match(html, /Horário observacional indisponível/);
+    assert.doesNotMatch(html, /class="metric|indisponível|—/i, 'o que não tem valor sai do cartão');
     assert.match(html, /href="https:\/\/sos70\.ru\/"/);
     assert.doesNotMatch(html, /<img\b|data:image|Pico de amplitude|Em validação|Power \d/i);
   }
@@ -85,21 +89,93 @@ test('validação do cartão rejeita PNG truncado ou de dimensões erradas', () 
   assert.throws(() => validatePng(poster, 1200, 630));
 });
 
-test('prévia BGS usa os dois JPEGs originais, data inscrita e crédito, com Tomsk como referência', async () => {
-  const spectrograms = await loadSpectrograms(undefined);
-  assert.equal(spectrograms.tomsk, null);
-  assert.deepEqual(spectrograms.bgs.map(image => image.channel), ['north', 'east']);
-  for (const image of spectrograms.bgs) {
-    const original = readFileSync(new URL(`../server/assets/bgs/${image.file}`, import.meta.url));
-    assert.deepEqual(Buffer.from(image.src.split(',')[1], 'base64'), original);
-    assert.equal(sha256(original), image.sha256);
+/** A folder as coletar.mjs leaves it: real BGS images of 20/12 and a drawn SOS-70 page with only its dates. */
+function collected(change: (files: Record<string, any>) => void = () => {}) {
+  const width = 1540, height = 460, data = Buffer.alloc(width * height * 4);
+  ['19.12.2026', '20.12.2026', '21.12.2026'].forEach((day, i) => {
+    let x = 271 + 480 * i;
+    const put = (px: number, y: number) => data.fill(255, (y * width + px) * 4, (y * width + px) * 4 + 4);
+    for (const char of day) {
+      if (char === '.') { put(x + 2, 15); x += 6; continue; }
+      const rows = CHART_FONT[char];
+      rows.forEach((row, dy) => [...row].forEach((cell, dx) => { if (cell === '#') put(x + dx + (row.length === 3 ? 1 : 0), 7 + dy); }));
+      x += rows[0].length === 6 ? 7 : 6;
+    }
+  });
+  const bgs = JSON.parse(readFileSync(new URL('../server/assets/bgs/manifest.json', import.meta.url), 'utf8'));
+  const channels = Object.fromEntries(bgs.images.map((image: any) => [image.channel, { ...image, available: true, imageUrl: `/api/bgs/spectrograms/${image.channel}/${image.sha256}.jpg` }]));
+  const files: Record<string, any> = {
+    'bgs.json': { channels },
+    'atual.json': { available: true, is_demo: false, source: 'Tomsk State University, SOS-70', timestamp: '2026-12-21T10:45:00.000Z',
+      fundamental: { frequency: 7.514 }, mode2: { frequency: 14.1 }, mode3: { frequency: null } },
+    'tomsk.jpg': jpeg.encode({ width, height, data }, 95).data,
+    ...Object.fromEntries(bgs.images.map((image: any) => [`bgs-${image.channel}.jpg`, readFileSync(new URL(`../server/assets/bgs/${image.file}`, import.meta.url))])),
+  };
+  change(files);
+  const site = 'https://ressonanciaschumann.com';
+  const urls: Record<string, string> = { 'bgs.json': '/api/bgs/spectrograms', 'atual.json': '/api/current', 'tomsk.jpg': '/api/spectrogram/tomsk',
+    'bgs-north.jpg': channels.north.imageUrl, 'bgs-east.jpg': channels.east.imageUrl };
+  const folder = mkdtempSync(join(tmpdir(), 'schumann-card-test-'));
+  writeFileSync(join(folder, 'coleta.json'), JSON.stringify(Object.entries(files).map(([file, content]) => {
+    const bytes = Buffer.isBuffer(content) ? content : Buffer.from(JSON.stringify(content));
+    writeFileSync(join(folder, file), bytes);
+    return { file, url: site + urls[file], status: 200, sha256: sha256(bytes), size: bytes.length, fetchedAt: '2026-12-21T11:30:01.000Z' };
+  })));
+  return folder;
+}
+const cardTime = '2026-12-21T11:30:05.000Z';
+
+test('cartão do dia usa a imagem do BGS da véspera, a leitura de Tomsk e os créditos das duas fontes', async t => {
+  const folder = collected(); t.after(() => rmSync(folder, { recursive: true }));
+  const spectrograms = await loadSpectrograms(folder, cardTime);
+  assertCardSpectrograms(cardSpectrogramMetadata(spectrograms), cardTime);
+  assert.equal(spectrograms.tomsk.axisLabel, '19 a 21/12/2026', 'as datas são lidas da própria imagem');
+  for (const format of ['vertical', 'og']) {
+    const html = renderCard({ data: resolveData({ solar }, cardTime), generatedAt: cardTime, css: '', format, spectrograms });
+    assert.match(html, /Gerado em 21\/12\/2026 · 08:30 BRT/);
+    assert.match(html, /Tomsk State University, SOS-70[\s\S]*19 a 21\/12\/2026[\s\S]*BGS · Norte[\s\S]*BGS · Leste/);
+    assert.match(html, /<b>F1<\/b> 7,51 Hz[\s\S]*<b>F2<\/b> 14,10 Hz/);
+    assert.match(html, /21\/12\/2026 · 07:45 BRT/);
+    assert.equal([...html.matchAll(/<time datetime="2026-12-20">20\/12\/2026<\/time>/g)].length, 2);
+    assert.match(html, /British Geological Survey © UKRI 2026 · Uso não comercial/);
+    assert.equal([...html.matchAll(/<img src=/g)].length, 3);
+    assert.doesNotMatch(html.replace(/data:image[^"]*/g, ''), /<b>F3|indisponível|não confirmado|antiga|\bNaN|\bnull/i, 'o que não foi lido não aparece');
   }
-  const html = renderCard({ data: manifest.data, generatedAt, css: '', spectrograms, localPreview: true });
-  assert.match(html, /PRÉVIA LOCAL · NÃO REDISTRIBUIR/);
-  assert.match(html, /Tomsk · SOS-70[\s\S]*BGS · Norte[\s\S]*BGS · Leste/);
-  assert.equal([...html.matchAll(/<time datetime="2026-11-14">14\/11\/2026<\/time>/g)].length, 2);
-  assert.match(html, /British Geological Survey © UKRI 2026 · Uso não comercial/);
-  assert.equal([...html.matchAll(/<img src=/g)].length, 2);
+});
+
+test('sem o material do dia o cartão espera; material adulterado é recusado', async () => {
+  const cases: Array<[string, (files: Record<string, any>) => void]> = [
+    ['image_of_day_missing', files => { files['bgs.json'].channels.east.observedPeriod.date = '2026-12-19'; }],
+    ['image_of_day_missing', files => { files['bgs.json'].channels.north.available = false; }],
+    ['reading_of_day_missing', files => { files['atual.json'].timestamp = '2026-12-21T04:45:00.000Z'; }],
+    ['reading_of_day_missing', files => { files['atual.json'] = { available: false }; }],
+    ['reading_of_day_missing', files => { files['atual.json'].is_demo = true; }],
+    ['spectrogram_of_day_missing', files => { files['bgs.json'].channels.north.observedPeriod.date = files['bgs.json'].channels.east.observedPeriod.date = '2026-12-22'; files['atual.json'].timestamp = '2026-12-23T10:45:00.000Z'; }],
+    ['spectrogram_date_unreadable', files => { files['tomsk.jpg'] = files['bgs-north.jpg']; }],
+  ];
+  for (const [code, change] of cases) {
+    const folder = collected(change);
+    await assert.rejects(loadSpectrograms(folder, code === 'spectrogram_of_day_missing' ? '2026-12-23T11:30:05.000Z' : cardTime), { code });
+    rmSync(folder, { recursive: true });
+  }
+  const folder = collected(files => { files['bgs-east.jpg'] = files['bgs-north.jpg']; });
+  await assert.rejects(loadSpectrograms(folder, cardTime), /divergente/);
+  rmSync(folder, { recursive: true });
+});
+
+test('proveniência do cartão diário recusa data, crédito ou frequência errados', async t => {
+  const folder = collected(); t.after(() => rmSync(folder, { recursive: true }));
+  const good = cardSpectrogramMetadata(await loadSpectrograms(folder, cardTime));
+  for (const change of [
+    (m: any) => { m.bgs[0].credit = 'BGS'; }, (m: any) => { m.bgs[1].observedDate = '2026-12-19'; }, (m: any) => { m.bgs.reverse(); },
+    (m: any) => { m.tomsk.credit = 'SOS-70'; }, (m: any) => { m.tomsk.frequencies.f1 = 9.4; }, (m: any) => { m.tomsk.frequencies = {}; },
+    (m: any) => { m.tomsk.axisLabel = '20 a 22/12/2026'; }, (m: any) => { m.use = 'commercial'; }, (m: any) => { m.tomsk.observedAt = '2026-12-21T12:00:00Z'; },
+  ]) {
+    const changed = structuredClone(good); change(changed);
+    assert.throws(() => assertCardSpectrograms(changed, cardTime), /Proveniência/);
+  }
+  assert.throws(() => assertCardSpectrograms(good, '2026-12-22T11:30:00Z'), /Proveniência/, 'o cartão de ontem não serve para hoje');
+  assert.deepEqual(['2026-11-30', '2026-12-31', '2026-12-19'].map(axisLabel), ['30/11 a 02/12/2026', '31/12/2026 a 02/01/2027', '19 a 21/12/2026']);
 });
 
 test('JPEG divergente e imagem incompleta são rejeitados na prévia', () => {

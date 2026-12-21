@@ -3,7 +3,7 @@ import { X, Download, Share2, Loader2 } from 'lucide-react';
 import * as htmlToImage from 'html-to-image';
 import { cn } from '../utils/cn';
 import { formatObservationTime, parseObservationTime } from '../utils/observationTime';
-import { getSchumannAvailability, isRelativeIntensity, isSchumannFrequency, type SchumannAvailability } from '../../shared/schumann';
+import { getSchumannAvailability, isSchumannFrequency, type SchumannAvailability } from '../../shared/schumann';
 
 interface ShareCardModalProps {
   isOpen: boolean;
@@ -12,9 +12,7 @@ interface ShareCardModalProps {
     f1: number | null;
     f2: number | null;
     f3: number | null;
-    intensity: number | null;
     timestamp: string | null;
-    sourceUpdatedAt?: string | null;
     availability?: SchumannAvailability;
     historical?: boolean;
   };
@@ -57,13 +55,14 @@ export function ShareCardModal({ isOpen, onClose, data }: ShareCardModalProps) {
   const visibleAvailability = getSchumannAvailability([data.f1, data.f2, data.f3]);
   const availability = data.availability === 'unavailable' || visibleAvailability === 'unavailable'
     ? 'unavailable' : data.availability === 'partial' ? 'partial' : visibleAvailability;
+  const visibleModes = (['f1', 'f2', 'f3'] as const).filter(mode => isSchumannFrequency(data[mode]));
   const hasObservation = availability !== 'unavailable';
   const obsDate = hasObservation ? parseObservationTime(data.timestamp) : null;
   const dateStr = obsDate
     ? obsDate.toLocaleDateString('pt-BR', { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase()
     : hasObservation ? 'DATA DA OBSERVAÇÃO INDISPONÍVEL' : 'SEM OBSERVAÇÃO VÁLIDA';
   const observationTime = hasObservation ? formatObservationTime(data.timestamp, 'UTC') : 'Sem observação numérica disponível';
-  const status = !hasObservation ? 'Schumann indisponível' : data.historical ? 'Leitura histórica da fonte' : availability === 'partial' ? 'Leitura derivada parcial' : 'Última observação disponível';
+  const status = !hasObservation ? 'Schumann indisponível' : data.historical ? 'Última leitura disponível' : availability === 'partial' ? 'Leitura parcial' : 'Última observação disponível';
 
   const handleGenerateImage = async (action: 'download' | 'share') => {
     if (!cardRef.current) return;
@@ -117,32 +116,23 @@ export function ShareCardModal({ isOpen, onClose, data }: ShareCardModalProps) {
                 <div style={{ color: '#94a3b8', fontSize: 32, letterSpacing: '0.1em' }}>{dateStr}</div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 40, marginTop: 'auto', marginBottom: 64 }}>
-                {(['f1', 'f2', 'f3'] as const).map(mode => (
+              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.max(1, visibleModes.length)}, 1fr)`, gap: 40, marginTop: 'auto', marginBottom: 64 }}>
+                {visibleModes.map(mode => (
                   <div key={mode} style={{ borderTop: '2px solid rgba(234, 179, 8, 0.3)', paddingTop: 20 }}>
                     <div style={{ color: '#eab308', fontSize: 24, fontWeight: 600, letterSpacing: '0.1em', marginBottom: 10 }}>{mode.toUpperCase()}</div>
                     <div style={{ color: '#f8fafc', fontSize: 72, fontWeight: 300 }}>{formatFrequency(data[mode])} <span style={{ fontSize: 32, color: '#64748b' }}>Hz</span></div>
                   </div>
                 ))}
               </div>
-              <div style={{ borderTop: '2px solid rgba(234, 179, 8, 0.3)', paddingTop: 30, marginBottom: 64 }}>
-                <div style={{ color: '#eab308', fontSize: 24, fontWeight: 600, letterSpacing: '0.1em', marginBottom: 10 }}>INTENSIDADE RELATIVA</div>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: 16 }}>
-                  <div style={{ color: '#f8fafc', fontSize: 90, fontWeight: 300 }}>{isRelativeIntensity(data.intensity) ? data.intensity.toFixed(1) : '—'}</div>
-                  <div style={{ color: '#64748b', fontSize: 40 }}>/ 100</div>
-                </div>
-                <div style={{ color: '#94a3b8', fontSize: 24, marginTop: 10 }}>Escala relativa • não calibrada em pT</div>
-              </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 32, borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 32 }}>
                 <div style={{ maxWidth: 440 }}>
                   <div style={{ color: '#94a3b8', fontSize: 20, marginBottom: 8 }}>{status}</div>
                   <div style={{ color: '#f8fafc', fontSize: 28, fontWeight: 600 }}>{observationTime}</div>
-                  {hasObservation && data.timestamp && <div style={{ color: '#94a3b8', fontSize: 18, marginTop: 8 }}>Horário estimado da leitura derivada</div>}
-                  {data.sourceUpdatedAt && <div style={{ color: '#94a3b8', fontSize: 18, marginTop: 8 }}>Documento da fonte atualizado em<br />{formatObservationTime(data.sourceUpdatedAt, 'UTC')}</div>}
+                  {hasObservation && data.timestamp && <div style={{ color: '#94a3b8', fontSize: 18, marginTop: 8 }}>Horário da leitura, no gráfico da estação</div>}
                 </div>
                 <div style={{ textAlign: 'right' }}>
                   <div style={{ color: '#eab308', fontSize: 24, fontWeight: 600, marginBottom: 8 }}>ressonanciaschumann.com</div>
-                  <div style={{ color: '#64748b', fontSize: 18 }}>Dados derivados de espectrograma.<br />Consulte metodologia e fontes.</div>
+                  <div style={{ color: '#64748b', fontSize: 18 }}>Fonte: Tomsk State University,<br />SOS-70</div>
                 </div>
               </div>
             </div>

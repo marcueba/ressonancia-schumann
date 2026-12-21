@@ -66,7 +66,7 @@ export function OverviewView({ current, solar, geo, loading, historyData, histor
   const xray = solar?.currentXRay;
   const kpHistory = geo?.history?.length ? geo.history : (geo?.recentKp ?? []).map(point => ({ time_tag: point.time, kp: point.kp }));
   const lastKp = prepareKpChart(kpHistory).at(-1);
-  const readingTime = current?.estimated_observation_at ?? current?.timestamp;
+  const readingTime = current?.timestamp;
 
   return <div className="overview-root [overflow-wrap:anywhere]">
     <header className="flex flex-wrap items-start justify-between gap-3">
@@ -82,7 +82,7 @@ export function OverviewView({ current, solar, geo, loading, historyData, histor
 
     <div className="overview-grid">
       <OverviewCard id="campo-elf" title="Dados ELF" href="/atual">
-        {hasNumeric && <div className="overview-frequencies" aria-label="Frequências derivadas da fonte secundária">
+        {hasNumeric && <div className="overview-frequencies" aria-label="Frequências medidas em Tomsk">
           {modes.map((value, index) => isSchumannFrequency(value) && <div key={index} className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <span className="text-sm font-medium text-text-muted">F{index + 1}</span>
             <span className="whitespace-nowrap text-xl font-semibold tabular-nums text-primary 2xl:text-2xl">
@@ -92,9 +92,9 @@ export function OverviewView({ current, solar, geo, loading, historyData, histor
           </div>)}
         </div>}
         <div className="mb-3 space-y-1 text-xs leading-4 text-text-muted" role="status">
-          <p>{loading.current ? 'Consultando frequências derivadas…' : schumannStatus(current)}{hasNumeric && ` · ${current?.source || 'Fonte não identificada'} · independente do BGS.`}</p>
+          <p>{loading.current ? 'Consultando as frequências de Tomsk…' : hasNumeric ? `Fonte: ${current?.source}` : 'Frequências em atualização; veja o espectrograma abaixo.'}</p>
           {hasNumeric && <>
-            <p>Leitura derivada estimada: {formatObservationTime(readingTime, 'UTC')}</p>
+            <p>{current?.is_historical ? 'Última leitura' : 'Leitura'}: {formatObservationTime(readingTime, 'UTC')}</p>
           </>}
         </div>
         <OverviewSpectrograms />
@@ -153,7 +153,7 @@ export function OverviewView({ current, solar, geo, loading, historyData, histor
 }
 
 export function Dashboard() {
-  useSEO({ title: 'Visão geral | Observatório da Ressonância Schumann', description: 'Espectrogramas, frequências derivadas, histórico ELF e contexto solar e geomagnético, com fontes e períodos identificados.', path: '/' });
+  useSEO({ title: 'Visão geral | Observatório da Ressonância Schumann', description: 'Espectrogramas, frequências F1 a F3, histórico ELF e contexto solar e geomagnético, com fontes e períodos identificados.', path: '/' });
   const [sources, setSources] = useState<DashboardSources>({ current: null, solar: null, geo: null });
   const [loading, setLoading] = useState<LoadingSources>({ current: true, solar: true, geo: true });
   const [demo, setDemo] = useState(false);

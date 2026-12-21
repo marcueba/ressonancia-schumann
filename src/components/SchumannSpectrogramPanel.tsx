@@ -2,7 +2,7 @@ import { Card } from './ui/Card';
 import { AlertCircle, ImageOff, ExternalLink } from 'lucide-react';
 import { formatObservationTime } from '../utils/observationTime';
 import { displayFrequency } from '../utils/schumannState';
-import { getSchumannAvailability } from '../../shared/schumann';
+import { getSchumannAvailability, isSchumannFrequency } from '../../shared/schumann';
 import { TomskSpectrogramImage, TomskUpdateNotice, useTomskSpectrogram } from './TomskSpectrogram';
 
 interface SchumannSpectrogramPanelProps {
@@ -10,11 +10,10 @@ interface SchumannSpectrogramPanelProps {
   currentF2?: number | null;
   currentF3?: number | null;
   timestamp?: string | null;
-  sourceUpdatedAt?: string | null;
   historical?: boolean;
 }
 
-export function SchumannSpectrogramPanel({ currentF1, currentF2, currentF3, timestamp, sourceUpdatedAt, historical }: SchumannSpectrogramPanelProps) {
+export function SchumannSpectrogramPanel({ currentF1, currentF2, currentF3, timestamp, historical }: SchumannSpectrogramPanelProps) {
   const tomsk = useTomskSpectrogram();
 
   const timeStr = formatObservationTime(timestamp, 'America/Sao_Paulo');
@@ -26,7 +25,7 @@ export function SchumannSpectrogramPanel({ currentF1, currentF2, currentF3, time
         <div className="min-w-0">
           <h2 className="min-w-0 break-words text-xl font-medium tracking-wide text-text-main">ESPECTROGRAMA DE REFERÊNCIA</h2>
           <p className="text-xs text-text-muted mt-1">
-            Visualização espectral utilizada na cadeia de origem das observações derivadas.
+            Espectrograma da estação de Tomsk. As frequências ao lado vêm do gráfico de frequências da mesma estação.
           </p>
         </div>
         <a 
@@ -61,22 +60,15 @@ export function SchumannSpectrogramPanel({ currentF1, currentF2, currentF3, time
         {/* Painel de Contexto */}
         <div className="min-w-0 w-full lg:w-80 p-5 flex flex-col justify-between bg-surface-hover/20">
           <div>
-            <h3 className="text-sm font-semibold tracking-wider text-text-main mb-4 uppercase">Frequências Derivadas</h3>
-            <p className="text-xs text-amber-400 mb-3">{!hasFrequencies ? 'Nenhuma frequência válida disponível.' : historical ? 'Leitura histórica fornecida pela fonte.' : 'Valores derivados do JSON externo.'}</p>
+            <h3 className="text-sm font-semibold tracking-wider text-text-main mb-4 uppercase">Frequências medidas</h3>
+            {hasFrequencies && <p className="mb-3 text-xs text-text-muted">{historical ? 'Última leitura disponível' : 'Leitura mais recente'}{timestamp ? ` · ${timeStr}` : ''}</p>}
             
             <div className="space-y-3 mb-6">
-              <div className="bg-surface rounded p-3 border border-border flex justify-between items-center">
-                <span className="text-sm font-medium text-text-muted">F1 (Fundamental)</span>
-                <span className="text-lg font-light text-primary">{displayFrequency(currentF1, 2)} Hz</span>
-              </div>
-              <div className="bg-surface rounded p-3 border border-border flex justify-between items-center">
-                <span className="text-sm font-medium text-text-muted">F2 (Harmônica)</span>
-                <span className="text-lg font-light text-text-main">{displayFrequency(currentF2, 2)} Hz</span>
-              </div>
-              <div className="bg-surface rounded p-3 border border-border flex justify-between items-center">
-                <span className="text-sm font-medium text-text-muted">F3 (Harmônica)</span>
-                <span className="text-lg font-light text-text-main">{displayFrequency(currentF3, 2)} Hz</span>
-              </div>
+              {([['F1 (Fundamental)', currentF1], ['F2 (2º modo)', currentF2], ['F3 (3º modo)', currentF3]] as const).map(([label, value], index) => isSchumannFrequency(value) &&
+                <div key={label} className="bg-surface rounded p-3 border border-border flex justify-between items-center">
+                  <span className="text-sm font-medium text-text-muted">{label}</span>
+                  <span className={`text-lg font-light ${index ? 'text-text-main' : 'text-primary'}`}>{displayFrequency(value, 2)} Hz</span>
+                </div>)}
             </div>
 
             <div className="space-y-4 text-xs">
@@ -90,7 +82,7 @@ export function SchumannSpectrogramPanel({ currentF1, currentF2, currentF3, time
               <div className="flex gap-2 text-text-muted">
                 <AlertCircle size={14} className="text-amber-500 shrink-0 mt-0.5" />
                 <p>
-                  As frequências F1, F2 e F3 apresentadas pelo observatório são dados derivados e não medições instrumentais realizadas por este site.
+                  F1, F2 e F3 são medidas pela estação de Tomsk e lidas automaticamente no gráfico que ela publica. Este site não faz medição própria.
                 </p>
               </div>
             </div>
@@ -98,29 +90,17 @@ export function SchumannSpectrogramPanel({ currentF1, currentF2, currentF3, time
 
           <div className="mt-8 pt-4 border-t border-border space-y-2">
             <p className="text-[10px] text-text-muted leading-tight mb-4">
-              * O horário da imagem não é informado separadamente pela fonte. A atualização do documento JSON não comprova o horário da imagem nem a existência de uma medição.
+              * O horário da leitura vem do eixo de tempo do gráfico da estação (hora de Tomsk, UTC+7).
             </p>
             <h4 className="text-[10px] uppercase tracking-widest text-text-muted mb-2">Proveniência</h4>
             <div className="min-w-0 text-xs flex flex-col gap-1 sm:flex-row sm:justify-between">
-              <span className="text-text-muted">Instrumental:</span>
-              <span className="min-w-0 break-words font-medium text-text-main">Tomsk / SOS-70</span>
+              <span className="text-text-muted">Medição:</span>
+              <span className="min-w-0 break-words font-medium text-text-main">Tomsk State University, SOS-70</span>
             </div>
             <div className="min-w-0 text-xs flex flex-col gap-1 sm:flex-row sm:justify-between">
-              <span className="text-text-muted">Derivação:</span>
-              <span className="min-w-0 break-words font-medium text-text-main sm:ml-2">JSON — Ressonância Schumann Hoje</span>
+              <span className="text-text-muted">Leitura do gráfico:</span>
+              <span className="min-w-0 break-words font-medium text-text-main sm:ml-2">Automática, por este site</span>
             </div>
-            <div className="min-w-0 text-xs flex flex-col gap-1 sm:flex-row sm:justify-between">
-              <span className="text-text-muted">Processamento:</span>
-              <span className="min-w-0 break-words font-medium text-text-main">Externo</span>
-            </div>
-            {hasFrequencies && timestamp && <div className="text-xs flex flex-col gap-1">
-              <span className="text-text-muted">Horário estimado da leitura derivada:</span>
-              <span className="font-medium text-primary">{timeStr}</span>
-            </div>}
-            {sourceUpdatedAt && <div className="text-xs flex flex-col gap-1">
-              <span className="text-text-muted">Atualização do documento da fonte:</span>
-              <span className="font-medium text-text-main">{formatObservationTime(sourceUpdatedAt, 'America/Sao_Paulo')}</span>
-            </div>}
           </div>
         </div>
       </div>

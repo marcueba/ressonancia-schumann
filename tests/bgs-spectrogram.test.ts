@@ -2,210 +2,239 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import jpeg from 'jpeg-js';
+import { readBgsDate } from '../server/services/bgs-date';
 import { decodeJpeg, decodeJpegWhenAvailable } from '../server/services/spectrogram';
-import { createBgsSpectrogramService, discoverBgsChannels } from '../server/services/bgs-spectrogram';
-import { BGS_ORIGINAL_URLS, BGS_SOURCE_PAGE_URL } from '../shared/bgs';
-import type { BgsChannel, BgsObservedPeriod } from '../shared/bgs';
+import { createBgsSpectrogramService, expectedBgsDate, parseBgsBlocklist } from '../server/services/bgs-spectrogram';
+import { evaluateFreshness } from '../server/services/freshness.mjs';
+import { BGS_ORIGINAL_URLS } from '../shared/bgs';
+import type { BgsChannel } from '../shared/bgs';
 
-// Existing local JPEGs are synthetic source fixtures here, never live fallbacks.
+// Existing local JPEGs are synthetic source fixtures here; their dates are injected.
 const first = Buffer.from(readFileSync(new URL('../public/og-image.jpg', import.meta.url)));
 const second = Buffer.from(readFileSync(new URL('../public/og-article-1.jpg', import.meta.url)));
 const third = Buffer.from(readFileSync(new URL('../public/og-article-2.jpg', import.meta.url)));
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
-const html = `<a href="../images/Spectrogram_CH1_23_07_2012.jpg" title="Channel 1 North">Historical example</a>
-<a href="../images/currentSpectrogramCH1.jpg" title="Yesterday's spectrogram Channel 1 (North pointing)"><img alt="Channel 1 North"></a>
-<a href="../images/currentSpectrogramCH2.jpg" title="Yesterday's spectrogram Channel 2 (East pointing)"><img alt="Channel 2 East"></a>`;
-const period: BgsObservedPeriod = { label: 'Fixture verified date', date: '2026-11-05', year: 2026, basis: 'image_verified_by_sha256' };
-const registry = { north: { [hash(first)]: period, [hash(second)]: period, [hash(third)]: period }, east: { [hash(second)]: period } };
+const MINUTE = 60_000, DAY = 86_400_000;
 const NOW = Date.parse('2026-11-06T12:00:00Z');
-const DAY = 86_400_000;
-const pageResponse = () => new Response(html, { headers: { 'Content-Type': 'text/html' } });
 const jpegResponse = (bytes: Buffer) => new Response(bytes, { headers: { 'Content-Type': 'image/jpeg' } });
-function mockSource(handler?: (url: string) => Response | Promise<Response>) {
-  const calls: string[] = [];
-  const fetchSource = (async (input: string, options: RequestInit) => {
-    calls.push(input);
-    assert.equal(options.redirect, 'manual');
-    assert.ok([BGS_SOURCE_PAGE_URL, ...Object.values(BGS_ORIGINAL_URLS)].includes(input));
-    if (handler) return handler(input);
-    return input === BGS_SOURCE_PAGE_URL ? pageResponse() : jpegResponse(input === BGS_ORIGINAL_URLS.north ? first : second);
-  }) as typeof fetch;
-  return { fetchSource, calls };
+
+/** A fake BGS: what each channel serves, and the date drawn on each file. */
+function fakeSource(dates: Array<[Buffer, string | null]>, handler: (channel: BgsChannel) => Response | Promise<Response>) {
+  const calls: BgsChannel[] = [];
+  const byHash = new Map(dates.map(([bytes, date]) => [hash(bytes), date]));
+  return {
+    calls,
+    options: {
+      archiveDir: null, blocked: '',
+      readDate: (bytes: Buffer) => byHash.get(hash(bytes)) ?? null,
+      fetchSource: (async (input: string, init: RequestInit) => {
+        assert.equal(init.redirect, 'manual');
+        const channel = (Object.keys(BGS_ORIGINAL_URLS) as BgsChannel[]).find(id => BGS_ORIGINAL_URLS[id] === input);
+        assert.ok(channel, 'only the two fixed official URLs are requested');
+        calls.push(channel);
+        return handler(channel);
+      }) as typeof fetch,
+    },
+  };
 }
 
-test('discovery accepts only exact official links with matching channel labels, not examples or arbitrary URLs', () => {
-  assert.deepEqual([...discoverBgsChannels(html)].sort(), ['east', 'north']);
-  assert.deepEqual([...discoverBgsChannels(`<a href="https://evil.invalid/currentSpectrogramCH1.jpg" title="Channel 1 North">bad</a>
-<a href="../images/Spectrogram_CH1_23_07_2012.jpg" title="Channel 1 North">example</a>
-<a href="../images/currentSpectrogramCH1.jpg" title="Channel 2 East">mislabeled</a>`) ], []);
-  assert.deepEqual([...discoverBgsChannels('<a '.repeat(10000))], [], 'malformed HTML is bounded and does not require backtracking over nested anchors');
-});
-
-test('daily snapshot preserves exact bytes, source-derived identity and verified credit; later visitors use memory only', async () => {
-  let now = NOW;
-  const source = mockSource();
-  const service = createBgsSpectrogramService({ archiveDir: null, ...source, now: () => now, verifiedImages: registry });
-  const firstMeta = await service.getMetadata();
-  assert.equal(source.calls.length, 3);
-  for (const channel of ['north', 'east'] as BgsChannel[]) {
-    const meta = firstMeta.channels[channel];
-    assert.equal(meta.available, true);
-    assert.equal(meta.cacheState, 'fresh');
-    assert.equal(meta.credit, 'British Geological Survey © UKRI 2026');
-    assert.deepEqual(meta.observedPeriod, period);
-    assert.equal(meta.checkedAt, new Date(NOW).toISOString());
-    assert.equal(meta.nextCheckAt, new Date(NOW + DAY).toISOString());
-    assert.equal(meta.originalUrl, BGS_ORIGINAL_URLS[channel]);
-    assert.match(meta.imageUrl!, new RegExp(`/api/bgs/spectrograms/${channel}/[a-f0-9]{64}\\.jpg$`));
-    assert.deepEqual(await service.getImage(channel, meta.sha256), channel === 'north' ? first : second);
+test('the date is read from the pixels of the real images, for the right channel only', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../server/assets/bgs/manifest.json', import.meta.url), 'utf8'));
+  for (const entry of manifest.images) {
+    const image = jpeg.decode(readFileSync(new URL('../server/assets/bgs/' + entry.file, import.meta.url)), { useTArray: true, formatAsRGBA: false });
+    const other = entry.channel === 'north' ? 'east' : 'north';
+    assert.equal(readBgsDate(image, entry.channel), entry.observedPeriod.date);
+    assert.equal(readBgsDate(image, other), null, 'a swapped channel is refused');
+    const blank = { ...image, data: Buffer.from(image.data) };
+    blank.data.fill(255, 700 * 3 * 50, 700 * 3 * 70);
+    assert.equal(readBgsDate(blank, entry.channel), null);
+    const smudged = { ...image, data: Buffer.from(image.data) };
+    for (let y = 50; y < 68; y++) for (let x = 518; x < 545; x++) smudged.data.fill(120, (y * 700 + x) * 3, (y * 700 + x) * 3 + 3);
+    assert.equal(readBgsDate(smudged, entry.channel), null, 'an unclear digit is refused, not guessed');
   }
-  now += 1000;
-  assert.equal((await service.getMetadata()).channels.north.cacheState, 'cached');
-  assert.equal(source.calls.length, 3);
-  assert.equal(await service.getImage('http://127.0.0.1', hash(first)), null);
-  assert.equal(await service.getImage('north', '../secret'), null);
-  assert.equal(await service.getImage('east', hash(first)), null);
-  assert.equal(source.calls.length, 3);
+  const other = jpeg.decode(first, { useTArray: true, formatAsRGBA: false });
+  assert.equal(readBgsDate(other, 'north'), null);
 });
 
-test('concurrent visitors share one page check and two sequential image validations', async () => {
-  const source = mockSource();
-  const service = createBgsSpectrogramService({ archiveDir: null, ...source, now: () => NOW, verifiedImages: registry });
-  const metadata = await Promise.all(Array.from({ length: 6 }, () => service.getMetadata()));
-  assert.equal(source.calls.length, 3);
-  assert.ok(metadata.every(item => item.channels.north.available && item.channels.east.available));
+test('the image of the previous day is expected from 10:15 UTC on', () => {
+  assert.equal(expectedBgsDate(Date.parse('2026-12-21T10:14:59Z')), '2026-12-19');
+  assert.equal(expectedBgsDate(Date.parse('2026-12-21T10:15:00Z')), '2026-12-20');
+  assert.equal(expectedBgsDate(Date.parse('2027-01-01T11:00:00Z')), '2026-12-31');
 });
 
-test('failure keeps the last verified bytes/period/credit and imposes a full daily cooldown', async () => {
-  let now = NOW, failing = false;
-  const source = mockSource(url => failing ? new Response(null, { status: 503 }) : url === BGS_SOURCE_PAGE_URL ? pageResponse() : jpegResponse(url === BGS_ORIGINAL_URLS.north ? first : second));
-  const service = createBgsSpectrogramService({ archiveDir: null, ...source, now: () => now, verifiedImages: registry });
-  const valid = await service.getMetadata();
-  failing = true; now += DAY;
-  const stale = await service.getMetadata();
-  assert.equal(source.calls.length, 4, 'failed source page must not request image endpoints');
-  assert.equal(stale.channels.north.cacheState, 'stale');
-  assert.equal(stale.channels.north.error, 'upstream_http_error');
-  assert.equal(stale.channels.north.fetchedAt, valid.channels.north.fetchedAt);
-  assert.equal(stale.channels.north.sha256, valid.channels.north.sha256);
-  assert.deepEqual(stale.channels.north.observedPeriod, valid.channels.north.observedPeriod);
-  assert.equal(stale.channels.north.credit, valid.channels.north.credit);
-  assert.equal(stale.channels.north.checkedAt, new Date(now).toISOString());
-  now += DAY - 1;
-  await service.getMetadata();
-  assert.equal(source.calls.length, 4, 'no immediate retries or timer polling');
-});
+test('a day in the life: retries until the new image arrives, then stops until the next publication', async () => {
+  let now = Date.parse('2026-11-06T10:16:00Z');
+  const served: Record<BgsChannel, Buffer> = { north: first, east: second };
+  const source = fakeSource([[first, '2026-11-04'], [second, '2026-11-05'], [third, '2026-11-05']], channel => jpegResponse(served[channel]));
+  const service = createBgsSpectrogramService({ ...source.options, now: () => now });
+  const freshness = async () => {
+    const meta = await service.getMetadata({ wait: true });
+    return evaluateFreshness({ historyLatest: null, tomskUpdated: null, bgsDates: Object.values(meta.channels).map(c => c.observedPeriod?.date) }, now).fontes.bgs;
+  };
 
-test('a new valid JPEG without a verified hash/year never replaces a known credited image', async () => {
-  let now = NOW, changed = false;
-  const source = mockSource(url => url === BGS_SOURCE_PAGE_URL ? pageResponse() : jpegResponse(url === BGS_ORIGINAL_URLS.north ? changed ? third : first : second));
-  const verifiedImages = { north: { [hash(first)]: period }, east: { [hash(second)]: period } };
-  const service = createBgsSpectrogramService({ archiveDir: null, ...source, now: () => now, verifiedImages });
-  const original = await service.getMetadata();
-  changed = true; now += DAY;
-  const unknown = await service.getMetadata();
-  assert.equal(unknown.channels.north.error, 'material_unverified');
-  assert.equal(unknown.channels.north.cacheState, 'stale');
-  assert.equal(unknown.channels.north.imageUrl, original.channels.north.imageUrl);
-  assert.equal(unknown.channels.north.fetchedAt, original.channels.north.fetchedAt);
-  assert.equal(await service.getImage('north', hash(third)), null);
-  const cold = await createBgsSpectrogramService({ archiveDir: null, ...source, now: () => now, verifiedImages: {} }).getMetadata();
-  assert.equal(cold.channels.north.available, false);
-  assert.equal(cold.channels.north.imageUrl, null);
-  assert.equal(cold.channels.north.observedPeriod, null);
-  assert.equal(cold.channels.north.credit, null);
-  assert.equal(cold.channels.north.error, 'material_unverified');
-});
+  let meta = await service.getMetadata();
+  assert.deepEqual(source.calls, ['north', 'east']);
+  assert.equal(meta.channels.north.observedPeriod?.date, '2026-11-04', 'yesterday is not out yet: the last good image shows its own date');
+  assert.equal(meta.channels.north.error, 'not_published_yet');
+  assert.equal(meta.channels.east.observedPeriod?.date, '2026-11-05');
+  assert.equal(meta.channels.east.credit, 'British Geological Survey © UKRI 2026');
 
-test('year and observation period never advance with download time or Last-Modified', async () => {
-  const source = mockSource();
-  const meta = await createBgsSpectrogramService({ archiveDir: null, ...source, now: () => Date.parse('2028-01-01T12:00:00Z'), verifiedImages: registry }).getMetadata();
-  assert.equal(meta.channels.north.credit, 'British Geological Survey © UKRI 2026');
+  now += 19 * MINUTE;
+  await service.getMetadata({ wait: true });
+  assert.equal(source.calls.length, 2, 'no retry before 20 minutes');
+  now = Date.parse('2026-11-06T11:05:00Z');
+  assert.equal(await freshness(), 'atrasado');
+  assert.deepEqual(source.calls, ['north', 'east', 'north'], 'only the missing channel is asked again');
+
+  served.north = third; now += 21 * MINUTE;
+  assert.equal(await freshness(), 'ok', '/healthz stops reporting BGS once the image arrives');
+  meta = await service.getMetadata();
   assert.equal(meta.channels.north.observedPeriod?.date, '2026-11-05');
-  assert.match(meta.channels.north.fetchedAt!, /^2028-/);
+  assert.equal(meta.channels.north.error, null);
+  assert.deepEqual(await service.getImage('north', hash(third)), third);
+  assert.deepEqual(await service.getImage('north', hash(first)), first, 'open pages can still load the previous image');
+
+  const total = source.calls.length;
+  for (const later of ['2026-11-06T18:00:00Z', '2026-11-07T10:14:00Z']) {
+    now = Date.parse(later);
+    await service.getMetadata({ wait: true });
+    assert.equal(source.calls.length, total, 'nothing is requested until the next publication');
+  }
+  now = Date.parse('2026-11-07T10:15:00Z');
+  await service.getMetadata({ wait: true });
+  assert.equal(source.calls.length, total + 2);
 });
 
-test('one channel may fail without hiding the other and absent channel links are not guessed', async () => {
-  const source = mockSource(url => url === BGS_SOURCE_PAGE_URL ? pageResponse() : url === BGS_ORIGINAL_URLS.north ? new Response('blocked', { status: 403 }) : jpegResponse(second));
-  const meta = await createBgsSpectrogramService({ archiveDir: null, ...source, now: () => NOW, verifiedImages: registry }).getMetadata();
-  assert.equal(meta.channels.north.available, false);
-  assert.equal(meta.channels.north.error, 'upstream_http_error');
-  assert.equal(meta.channels.east.available, true);
-  const missing = mockSource(url => url === BGS_SOURCE_PAGE_URL ? new Response('<p>No official daily links</p>', { headers: { 'Content-Type': 'text/html' } }) : jpegResponse(first));
-  const absent = await createBgsSpectrogramService({ archiveDir: null, ...missing, now: () => NOW, verifiedImages: registry }).getMetadata();
-  assert.equal(absent.channels.north.error, 'source_link_missing');
-  assert.equal(missing.calls.length, 1);
+test('late in the day the retries become hourly', async () => {
+  let now = Date.parse('2026-11-06T15:00:00Z');
+  const source = fakeSource([], () => new Response(null, { status: 503 }));
+  const service = createBgsSpectrogramService({ ...source.options, now: () => now });
+  const meta = await service.getMetadata();
+  assert.equal(meta.channels.north.nextCheckAt, new Date(now + 60 * MINUTE).toISOString());
+  now += 30 * MINUTE;
+  await service.getMetadata({ wait: true });
+  assert.equal(source.calls.length, 2);
 });
 
-test('HTML posing as JPEG, invalid image structure and oversized dimensions remain controlled failures', async () => {
+test('any failure keeps the last good image, its date and its credit', async () => {
   const frameOffset = first.indexOf(Buffer.from([0xff, 0xc0]));
   const oversized = Buffer.from(first); oversized.writeUInt16BE(8193, frameOffset + 7);
-  for (const [body, mime, error] of [
-    ['<html>blocked</html>', 'text/html', 'invalid_image'],
-    ['<html>blocked</html>', 'image/jpeg', 'invalid_image'],
-    [oversized, 'image/jpeg', 'image_dimensions_exceeded'],
-  ] as const) {
-    const source = mockSource(url => url === BGS_SOURCE_PAGE_URL ? pageResponse() : url === BGS_ORIGINAL_URLS.north ? new Response(body, { headers: { 'Content-Type': mime } }) : jpegResponse(second));
-    const meta = await createBgsSpectrogramService({ archiveDir: null, ...source, now: () => NOW, verifiedImages: registry }).getMetadata();
+  const failures: Array<[string, () => Response | Promise<Response>]> = [
+    ['upstream_http_error', () => new Response(null, { status: 503 })],
+    ['upstream_redirect', () => new Response(null, { status: 302, headers: { Location: 'http://127.0.0.1/private' } })],
+    ['upstream_transport_error', () => { throw new TypeError('isolated'); }],
+    ['invalid_image', () => new Response('<html>blocked</html>', { headers: { 'Content-Type': 'text/html' } })],
+    ['invalid_image', () => new Response('<html>blocked</html>', { headers: { 'Content-Type': 'image/jpeg' } })],
+    ['invalid_image', () => jpegResponse(first.subarray(0, first.length - 2000))],
+    ['image_dimensions_exceeded', () => jpegResponse(oversized)],
+    ['image_too_large', () => new Response(first, { headers: { 'Content-Type': 'image/jpeg', 'Content-Length': '9999999' } })],
+    ['image_date_unreadable', () => jpegResponse(third)],
+  ];
+  for (const [error, fail] of failures) {
+    let now = NOW, failing = false;
+    const source = fakeSource([[first, '2026-11-05'], [second, '2026-11-05'], [third, null]], channel => failing && channel === 'north' ? fail() : jpegResponse(channel === 'north' ? first : second));
+    const service = createBgsSpectrogramService({ ...source.options, now: () => now });
+    const good = await service.getMetadata();
+    failing = true; now += DAY;
+    const meta = await service.getMetadata({ wait: true });
     assert.equal(meta.channels.north.error, error);
+    for (const key of ['available', 'imageUrl', 'sha256', 'fetchedAt', 'credit', 'observedPeriod'] as const) {
+      assert.deepEqual(meta.channels.north[key], good.channels.north[key], `${error}: ${key}`);
+    }
+    assert.deepEqual(await service.getImage('north', hash(first)), first);
     assert.equal(meta.channels.east.available, true);
   }
 });
 
-test('redirects are never followed; byte limits apply to declarations and received data', async () => {
-  const redirect = mockSource(() => new Response(null, { status: 302, headers: { Location: 'http://127.0.0.1/private' } }));
-  const blocked = await createBgsSpectrogramService({ archiveDir: null, ...redirect, now: () => NOW }).getMetadata();
-  assert.equal(blocked.channels.north.error, 'upstream_redirect');
-  assert.equal(redirect.calls.length, 1);
-  for (const declared of [false, true]) {
-    const source = mockSource(url => url === BGS_SOURCE_PAGE_URL ? pageResponse() : new Response(first, { headers: { 'Content-Type': 'image/jpeg', ...(declared ? { 'Content-Length': '9999999' } : {}) } }));
-    const meta = await createBgsSpectrogramService({ archiveDir: null, ...source, now: () => NOW, verifiedImages: registry, limits: { timeoutMs: 8000, htmlMaxBytes: 1024 * 1024, imageMaxBytes: 4 } }).getMetadata();
-    assert.equal(meta.channels.north.error, 'image_too_large');
-  }
-  const source = mockSource();
-  const tooLargePage = await createBgsSpectrogramService({ archiveDir: null, ...source, now: () => NOW, verifiedImages: registry, limits: { timeoutMs: 8000, htmlMaxBytes: 4, imageMaxBytes: 5 * 1024 * 1024 } }).getMetadata();
-  assert.equal(tooLargePage.channels.north.error, 'source_page_too_large');
-  assert.equal(source.calls.length, 1);
-});
-
-test('total header/body deadlines are controlled and a failed cold check is cached for24hours', async () => {
-  for (const stalledBody of [false, true]) {
-    let cancelled = false;
-    const body = new ReadableStream<Uint8Array>({ start(c) { c.enqueue(new TextEncoder().encode('<html>')); }, cancel() { cancelled = true; } });
-    const source = mockSource(() => stalledBody ? new Response(body, { headers: { 'Content-Type': 'text/html' } }) : new Promise(() => {}));
-    const service = createBgsSpectrogramService({ archiveDir: null, ...source, now: () => NOW, limits: { timeoutMs: 20, htmlMaxBytes: 1024 * 1024, imageMaxBytes: 5 * 1024 * 1024 } });
-    const meta = await service.getMetadata();
-    assert.equal(meta.channels.north.error, 'upstream_timeout');
-    assert.equal(meta.channels.north.cacheState, 'unavailable');
-    assert.equal(meta.channels.north.nextCheckAt, new Date(NOW + DAY).toISOString());
+test('dates of today, of the future or older than the current image never replace it', async () => {
+  for (const [date, error] of [['2026-11-07', 'image_date_invalid'], ['2027-11-06', 'image_date_invalid'], ['2026-11-05', 'not_published_yet'], ['2025-11-06', 'not_published_yet']]) {
+    let now = NOW, next = false;
+    const source = fakeSource([[first, '2026-11-05'], [second, '2026-11-05'], [third, date]], channel => jpegResponse(channel === 'east' ? second : next ? third : first));
+    const service = createBgsSpectrogramService({ ...source.options, now: () => now });
     await service.getMetadata();
-    assert.equal(source.calls.length, 1);
-    if (stalledBody) assert.equal(cancelled, true);
+    next = true; now += DAY;
+    const meta = await service.getMetadata({ wait: true });
+    assert.equal(meta.channels.north.error, error);
+    assert.equal(meta.channels.north.sha256, hash(first));
   }
 });
 
-test('hashed byte URLs retain at most the current and previous verified version per channel', async () => {
+test('one image can be blocked by date, channel and date, or SHA-256; the previous one stays', async () => {
+  for (const [blocked, north, east] of [
+    ['2026-11-06', true, true], ['norte:2026-11-06', true, false], ['leste:2026-11-06, 2020-01-01', false, true], [hash(third).toUpperCase(), true, true], ['', false, false],
+  ] as const) {
+    let now = NOW, next = false;
+    const source = fakeSource([[first, '2026-11-05'], [third, '2026-11-06']], () => jpegResponse(next ? third : first));
+    const service = createBgsSpectrogramService({ ...source.options, blocked, now: () => now });
+    await service.getMetadata();
+    next = true; now += DAY;
+    const meta = await service.getMetadata({ wait: true });
+    assert.equal(meta.channels.north.observedPeriod?.date, north ? '2026-11-05' : '2026-11-06', blocked);
+    assert.equal(meta.channels.east.observedPeriod?.date, east ? '2026-11-05' : '2026-11-06', blocked);
+    assert.equal(meta.channels.north.error, north ? 'image_blocked' : null);
+  }
+  assert.equal(parseBgsBlocklist(undefined)('north', '2026-11-06', 'a'), false);
+});
+
+test('visitors never wait while an image exists, and concurrent visits share one refresh', async () => {
+  let now = NOW, release!: () => void, slow = false;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const source = fakeSource([[first, '2026-11-05'], [third, '2026-11-06']], async () => { if (slow) { await gate; return jpegResponse(third); } return jpegResponse(first); });
+  const service = createBgsSpectrogramService({ ...source.options, now: () => now });
+  await Promise.all(Array.from({ length: 6 }, () => service.getMetadata()));
+  assert.equal(source.calls.length, 2);
+  slow = true; now += DAY;
+  const during = await Promise.all(Array.from({ length: 6 }, () => service.getMetadata()));
+  assert.ok(during.every(meta => meta.channels.north.observedPeriod?.date === '2026-11-05'), 'the current image is answered at once');
+  release();
+  assert.equal((await service.getMetadata({ wait: true })).channels.north.observedPeriod?.date, '2026-11-06');
+  assert.equal(source.calls.length, 4);
+});
+
+test('image addresses accept only a channel and a known hash; two versions are kept per channel', async () => {
   let now = NOW, current = first;
-  const source = mockSource(url => url === BGS_SOURCE_PAGE_URL ? pageResponse() : jpegResponse(url === BGS_ORIGINAL_URLS.north ? current : second));
-  const service = createBgsSpectrogramService({ archiveDir: null, ...source, now: () => now, verifiedImages: registry });
-  await service.getMetadata(); current = second; now += DAY; await service.getMetadata();
-  assert.deepEqual(await service.getImage('north', hash(first)), first);
-  current = third; now += DAY; await service.getMetadata();
+  const source = fakeSource([[first, '2026-11-05'], [second, '2026-11-06'], [third, '2026-11-07']], () => jpegResponse(current));
+  const service = createBgsSpectrogramService({ ...source.options, now: () => now });
+  await service.getMetadata();
+  assert.equal(await service.getImage('http://127.0.0.1', hash(first)), null);
+  assert.equal(await service.getImage('north', '../secret'), null);
+  current = second; now += DAY; await service.getMetadata({ wait: true });
+  current = third; now += DAY; await service.getMetadata({ wait: true });
   assert.equal(await service.getImage('north', hash(first)), null);
   assert.deepEqual(await service.getImage('north', hash(second)), second);
   assert.deepEqual(await service.getImage('north', hash(third)), third);
 });
 
+test('the credit year follows the image date across the new year', async () => {
+  const source = fakeSource([[first, '2026-12-31']], () => jpegResponse(first));
+  const meta = await createBgsSpectrogramService({ ...source.options, now: () => Date.parse('2027-01-01T12:00:00Z') }).getMetadata();
+  assert.equal(meta.channels.north.credit, 'British Geological Survey © UKRI 2026');
+});
+
+test('total header/body deadlines are controlled', async () => {
+  for (const stalledBody of [false, true]) {
+    let cancelled = 0;
+    const source = fakeSource([], () => stalledBody
+      ? new Response(new ReadableStream<Uint8Array>({ start(c) { c.enqueue(new Uint8Array([0xff])); }, cancel() { cancelled++; } }), { headers: { 'Content-Type': 'image/jpeg' } })
+      : new Promise(() => {}));
+    const service = createBgsSpectrogramService({ ...source.options, now: () => NOW, limits: { timeoutMs: 20, imageMaxBytes: 5 * 1024 * 1024 } });
+    const meta = await service.getMetadata();
+    assert.equal(meta.channels.north.error, 'upstream_timeout');
+    assert.equal(meta.channels.north.cacheState, 'unavailable');
+    assert.equal(meta.channels.north.imageUrl, null);
+    if (stalledBody) assert.equal(cancelled, 2);
+  }
+});
 
 test('BGS waits for a busy Tomsk decoder without refetching and both channels still validate', async () => {
   const activeDecoder = decodeJpeg(first, new AbortController().signal);
-  const source = mockSource();
-  const service = createBgsSpectrogramService({ archiveDir: null, ...source, now: () => NOW, verifiedImages: registry });
-  const [_, meta] = await Promise.all([activeDecoder, service.getMetadata()]);
+  const source = fakeSource([[first, '2026-11-05'], [second, '2026-11-05']], channel => jpegResponse(channel === 'north' ? first : second));
+  const service = createBgsSpectrogramService({ ...source.options, now: () => NOW });
+  const [, meta] = await Promise.all([activeDecoder, service.getMetadata()]);
   assert.equal(meta.channels.north.available, true);
   assert.equal(meta.channels.east.available, true);
-  assert.equal(meta.channels.north.error, null);
-  assert.equal(source.calls.length, 3, 'wait must not refetch headers or body');
+  assert.equal(source.calls.length, 2, 'wait must not refetch headers or body');
 });
 
 test('a queued validation aborts within the same deadline and releases its waiting slot', async () => {

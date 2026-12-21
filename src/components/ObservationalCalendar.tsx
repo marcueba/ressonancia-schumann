@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { HistoricalDataPoint } from '../types';
 import { Card } from './ui/Card';
+import { sourceLabel } from '../utils/schumannState';
 
 export function ObservationalCalendar() {
   const [currentMonth, setCurrentMonth] = useState(() => {
@@ -225,25 +226,25 @@ export function ObservationalCalendar() {
                             <div className="text-xl font-light text-primary mb-3">{timeStr}</div>
                             
                             <div className="space-y-1 mb-4">
-                              <div className="flex justify-between text-sm">
+                              {obs.f1 != null && <div className="flex justify-between text-sm">
                                 <span className="text-text-muted">F1</span>
-                                <span className="font-medium text-text-main">{obs.f1?.toFixed(2) || '--'} Hz</span>
-                              </div>
-                              <div className="flex justify-between text-sm">
+                                <span className="font-medium text-text-main">{obs.f1.toFixed(2)} Hz</span>
+                              </div>}
+                              {obs.f2 != null && <div className="flex justify-between text-sm">
                                 <span className="text-text-muted">F2</span>
-                                <span className="font-medium text-text-main">{obs.f2?.toFixed(2) || '--'} Hz</span>
-                              </div>
-                              <div className="flex justify-between text-sm">
+                                <span className="font-medium text-text-main">{obs.f2.toFixed(2)} Hz</span>
+                              </div>}
+                              {obs.f3 != null && <div className="flex justify-between text-sm">
                                 <span className="text-text-muted">F3</span>
-                                <span className="font-medium text-text-main">{obs.f3?.toFixed(2) || '--'} Hz</span>
-                              </div>
+                                <span className="font-medium text-text-main">{obs.f3.toFixed(2)} Hz</span>
+                              </div>}
                             </div>
                             
                             <div className="pt-3 border-t border-border/50 text-xs text-text-muted space-y-1">
                               <div><span className="uppercase tracking-widest text-[9px] mr-2">Qualidade:</span> {obs.quality}</div>
-                              <div><span className="uppercase tracking-widest text-[9px] mr-2">Fonte:</span> Dataset JSON — Ressonância Schumann Hoje</div>
+                              <div><span className="uppercase tracking-widest text-[9px] mr-2">Fonte:</span> {sourceLabel(obs.sourceType)}</div>
                               {obs.derivedFromImage && (
-                                <div className="mt-2 text-primary font-medium">Dado derivado de espectrograma</div>
+                                <div className="mt-2 text-primary font-medium">Lido no gráfico da estação</div>
                               )}
                             </div>
                           </div>

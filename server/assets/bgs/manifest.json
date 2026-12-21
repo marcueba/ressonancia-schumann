@@ -5,12 +5,12 @@
     {
       "channel": "north",
       "file": "north-channel1.jpg",
-      "sha256": "a196b588f08ce71a314f89050c0c2df1ceddcf4cc99de2a48babd1fbe0e766f6",
+      "sha256": "d9433eb39658a87f14e4b461a615c8199fd1b48b7128f01607f1549fd2603caa",
       "observedPeriod": {
-        "label": "14/11/2026 (data inscrita na imagem)",
-        "date": "2026-11-14",
+        "label": "20/12/2026 (data inscrita na imagem)",
+        "date": "2026-12-20",
         "year": 2026,
-        "basis": "image_verified_by_sha256"
+        "basis": "date_read_from_image"
       },
       "year": 2026,
       "credit": "British Geological Survey © UKRI 2026",
@@ -19,12 +19,12 @@
     {
       "channel": "east",
       "file": "east-channel2.jpg",
-      "sha256": "0982eca5554ca49d2aef3a8bc19352c22dc74690e1be880462b2661253d01ebd",
+      "sha256": "9b37c5df9b44c853bee772d78951fb8eee42ef93f16e85b38467a284ada12a5e",
       "observedPeriod": {
-        "label": "14/11/2026 (data inscrita na imagem)",
-        "date": "2026-11-14",
+        "label": "20/12/2026 (data inscrita na imagem)",
+        "date": "2026-12-20",
         "year": 2026,
-        "basis": "image_verified_by_sha256"
+        "basis": "date_read_from_image"
       },
       "year": 2026,
       "credit": "British Geological Survey © UKRI 2026",

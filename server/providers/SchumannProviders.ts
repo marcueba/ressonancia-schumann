@@ -1,6 +1,12 @@
 import { ProviderResponse, NormalizedSchumannData } from '../types';
 import { apiCache } from '../services/cache';
-import { normalizeSchumannDocument, SchumannSourceError } from '../services/schumann-contract';
+import jpeg from 'jpeg-js';
+import { schumannFromTomskChart } from '../services/schumann-contract';
+import { fetchTomskSpectrogram, SpectrogramError } from '../services/spectrogram';
+import { ChartError, latestReading, readFrequencyChart, TOMSK_FREQUENCY_CHART_URL } from '../services/tomsk-frequencies';
+
+/** A failed query may repeat the last good reading, with its own time, for this long. */
+const LAST_READING_MS = 6 * 3_600_000;
 
 function generateMockSchumann(stationId: string): NormalizedSchumannData {
   const now = new Date().toISOString();
@@ -13,8 +19,6 @@ function generateMockSchumann(stationId: string): NormalizedSchumannData {
     fundamental: { frequency: 7.83 + (Math.random() * 0.1 - 0.05), amplitude: null, quality: 'Alta' },
     mode2: { frequency: 14.2 + (Math.random() * 0.2 - 0.1), amplitude: null, quality: 'Alta' },
     mode3: { frequency: 20.5 + (Math.random() * 0.2 - 0.1), amplitude: null, quality: 'Média' },
-    mode4: { frequency: 26.0 + (Math.random() * 0.2 - 0.1), amplitude: null, quality: 'Média' },
-    mode5: { frequency: 33.0 + (Math.random() * 0.2 - 0.1), amplitude: null, quality: 'Baixa' },
     quality: 'Demo',
     source: 'Dados Demonstrativos',
     source_type: 'MOCK_GENERATOR',
@@ -26,6 +30,7 @@ function generateMockSchumann(stationId: string): NormalizedSchumannData {
 }
 
 export class SchumannProvider {
+  private last: NormalizedSchumannData | null = null;
   constructor(private stationId: string, private sourceName: string) {}
 
   async getCurrent(): Promise<ProviderResponse<NormalizedSchumannData>> {
@@ -56,43 +61,25 @@ export class SchumannProvider {
 
     return apiCache.resolve(cacheKey, async () => {
       try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 10000);
-        let json: unknown;
-        try {
-          const response = await fetch('https://ressonanciaschumannhoje.com/dados/schumann.json', { signal: controller.signal });
-          if (!response.ok) {
-            void response.body?.cancel();
-            throw new SchumannSourceError('upstream_http_error', `A fonte JSON retornou HTTP ${response.status}.`);
-          }
-          try { json = await response.json(); }
-          catch (error) {
-            if (controller.signal.aborted) throw error;
-            if (error instanceof SyntaxError) throw new SchumannSourceError('invalid_json', 'A fonte retornou JSON inválido.');
-            throw new SchumannSourceError('upstream_transport_error', 'A transferência do documento JSON falhou.');
-          }
-        } catch (error) {
-          if (controller.signal.aborted) throw new SchumannSourceError('upstream_timeout', 'A consulta à fonte JSON excedeu o tempo limite.');
-          if (error instanceof SchumannSourceError) throw error;
-          throw new SchumannSourceError('upstream_transport_error', 'Falha de transporte ao consultar a fonte JSON.');
-        } finally {
-          clearTimeout(timeout);
-        }
-        const data = normalizeSchumannDocument(json, this.stationId, new Date().toISOString());
+        const image = await fetchTomskSpectrogram(undefined, undefined, undefined, TOMSK_FREQUENCY_CHART_URL);
+        const chart = readFrequencyChart(jpeg.decode(image, { useTArray: true, formatAsRGBA: false }));
+        const data = schumannFromTomskChart(latestReading(chart, Date.now()), this.stationId, new Date().toISOString());
+        if (data.available) this.last = data;
         const result = { success: data.available === true, data, timestamp: data.timestamp,
           errorCode: data.available ? undefined : data.availability_reason };
-        // 5 minutes cache
-        apiCache.set(cacheKey, result, 300);
+        apiCache.set(cacheKey, result, 600); // the chart gains one point every 15 minutes
         return result;
       } catch (error) {
-        const known = error instanceof SchumannSourceError;
-        console.warn(`[Schumann JSON] ${known ? error.code : 'provider_error'}`);
-        return {
-          success: false,
-          errorCode: known ? error.code : 'provider_error',
-          error: known ? error.message : 'Falha local ao processar a fonte Schumann.',
-          timestamp: null
-        };
+        const known = error instanceof SpectrogramError || error instanceof ChartError;
+        const errorCode = known ? error.code : 'provider_error';
+        console.warn(`[Tomsk SOS-70] ${errorCode}`);
+        const last = this.last;
+        const result: ProviderResponse<NormalizedSchumannData> = last?.timestamp && Date.now() - Date.parse(last.timestamp) < LAST_READING_MS
+          ? { success: true, data: last, timestamp: last.timestamp, cached: true }
+          : { success: false, errorCode, timestamp: null,
+            error: error instanceof SpectrogramError ? error.message : 'Não foi possível ler o gráfico de frequências SOS-70.' };
+        apiCache.set(cacheKey, result, 60);
+        return result;
       }
     });
   }

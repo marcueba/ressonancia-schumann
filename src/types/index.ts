@@ -11,31 +11,19 @@ export interface CurrentResonanceData {
   available?: boolean;
   availability?: 'available' | 'partial' | 'unavailable';
   availability_reason?: string;
-  source_updated_at?: string | null;
-  estimated_observation_at?: string | null;
-  source_delay_hours?: number | null;
-  timestamp_basis?: 'source_update_minus_delay' | 'demo' | null;
+  timestamp_basis?: 'chart_axis' | 'demo' | null;
   is_historical?: boolean;
   fundamental: SchumannMode;
   mode2: SchumannMode;
   mode3: SchumannMode;
-  mode4: SchumannMode;
-  mode5: SchumannMode;
   quality?: string;
   source?: string;
   source_type?: string;
   collected_at?: string;
   processing_method?: string;
-  processing_version?: string;
   is_primary_measurement?: boolean;
   is_demo?: boolean;
   derived_from_image?: boolean;
-  relativeIntensity?: {
-    value: number;
-    scale: string;
-    calibrated: boolean;
-    source: string;
-  };
 }
 
 export type { Station } from '../../shared/stations';

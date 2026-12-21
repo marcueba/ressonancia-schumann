@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import jpeg from 'jpeg-js';
-import { localDate, sha256 } from './dados.mjs';
+import { localDate, sha256, tomskCredit } from './dados.mjs';
 
 export const shareSize = { width: 1200, height: 630 };
 export const shareDescription = 'Espectrogramas da Terra, atividade solar e geomagnética. Explore os dados no Observatório SCHUMANN.';
-export const shareAlt = 'Espectrograma histórico de Tomsk, atribuído ao SOS-70, no Observatório Ressonância Schumann.';
+export const shareAlt = 'Espectrograma de Tomsk (Tomsk State University, SOS-70) no Observatório Ressonância Schumann.';
 const heading = 'RESSONÂNCIA SCHUMANN';
 const subtitle = 'Monitoramento Diário da Terra';
 
@@ -30,13 +30,9 @@ export function shareAsset(snapshot, bytes) {
     sourceSha256, publicUrl: `${snapshot.canonical}/${shareFilename(hash)}` };
 }
 
-export function renderShareImage(tomsk, showArchivePeriod = false) {
+export function renderShareImage(tomsk) {
   assert.match(tomsk.src, /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/);
-  let archiveLabel = 'Imagem de arquivo';
-  if (showArchivePeriod) {
-    assert.match(tomsk.axisLabel, /^\d{1,2} a \d{1,2}\/\d{2}\/\d{4}$/);
-    archiveLabel += ` · ${tomsk.axisLabel}`;
-  }
+  assert.match(tomsk.axisLabel, /^\d{2}(\/\d{2}){0,1}(\/\d{4})? a \d{2}\/\d{2}\/\d{4}$/);
   return `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><style>
 * { box-sizing: border-box; }
 body { margin: 0; font-family: "Avenir Next", system-ui, sans-serif; color: #f2f8fb; }
@@ -51,7 +47,7 @@ figcaption strong { color: #7bd9cf; font-size: 43px; font-weight: 750; }
 figcaption span { color: #acc3d2; font-size: 32px; }
 </style><main>
 <header><h1>${heading}</h1><p>${subtitle}</p></header>
-<figure><img src="${tomsk.src}" alt="Espectrograma de arquivo de Tomsk">
-<figcaption><strong>Tomsk / SOS-70</strong><span>${archiveLabel}</span></figcaption></figure>
+<figure><img src="${tomsk.src}" alt="Espectrograma de Tomsk">
+<figcaption><strong>${tomskCredit}</strong><span>${tomsk.axisLabel}</span></figcaption></figure>
 </main></html>`;
 }

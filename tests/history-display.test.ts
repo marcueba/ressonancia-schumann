@@ -84,4 +84,5 @@ test('Histórico: datas em UTC, eixo de tempo real e horário estimado identific
   assert.match(html, /20\/12\/2026 10:00 UTC/, 'primeiro registro em UTC, com o fuso escrito');
   assert.match(html, /Círculo vazado: horário estimado/);
   assert.match(html, /Horários em UTC/);
+  assert.match(html, /Fonte: Tomsk State University, SOS-70/);
 });

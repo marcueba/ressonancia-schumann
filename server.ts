@@ -103,7 +103,7 @@ async function startServer() {
 
 
 
-  const bgsSpectrogramService = createBgsSpectrogramService({ checkOrigin: false });
+  const bgsSpectrogramService = createBgsSpectrogramService({ checkOrigin: process.env.DATA_MODE === 'live' && process.env.PRERENDER !== 'true' });
   const stationService = createStationService({
     getTomskCurrent: () => tomskProvider.getCurrent(),
     getBgsMetadata: () => bgsSpectrogramService.getMetadata(),
@@ -114,10 +114,10 @@ async function startServer() {
       getHistoryLatest: () => readLatestHistoryTimestamp(),
       getTomskUpdated: async () => {
         const { data } = await tomskProvider.getCurrent();
-        return data?.source_updated_at ?? data?.timestamp ?? null;
+        return data?.timestamp ?? null;
       },
       getBgsDates: async () => {
-        const metadata = await bgsSpectrogramService.getMetadata();
+        const metadata = await bgsSpectrogramService.getMetadata({ wait: true });
         return Object.values(metadata.channels ?? {}).map((channel: any) => channel?.observedPeriod?.date ?? null);
       },
     });
@@ -133,8 +133,7 @@ async function startServer() {
   app.get("/api/current", async (req, res) => {
     // We try Tomsk as the primary source
     const result = await tomskProvider.getCurrent();
-    // A valid source document can explicitly report no observation.
-    // Keep that state (and document/query times) distinct from transport/parser errors.
+    // A chart without a reliable reading is distinct from a transport or reading error.
     if (result.data) {
       res.json(result.data);
     } else {

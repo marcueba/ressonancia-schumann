@@ -18,7 +18,7 @@ const verified = manifest.images.map(entry => {
   const period = entry.observedPeriod;
   const time = period && Date.parse(period.date + 'T00:00:00Z');
   if (!allowed || seen.has(entry.channel) || entry.file !== allowed[0] || entry.originalUrl !== allowed[1] ||
-      !/^[a-f0-9]{64}$/.test(entry.sha256) || !period || period.basis !== 'image_verified_by_sha256' ||
+      !/^[a-f0-9]{64}$/.test(entry.sha256) || !period || period.basis !== 'date_read_from_image' ||
       !/^\d{4}-\d{2}-\d{2}$/.test(period.date) || !Number.isFinite(time) ||
       new Date(time).toISOString().slice(0, 10) !== period.date || period.year !== Number(period.date.slice(0, 4)) ||
       entry.year !== period.year || entry.credit !== `British Geological Survey © UKRI ${entry.year}` ||

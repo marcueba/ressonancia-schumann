@@ -13,7 +13,7 @@ function channel(id: BgsChannel): BgsChannelMetadata {
   return {
     channel: id, available: true, imageOrigin: 'archive', imageUrl: `/api/bgs/spectrograms/${id}/${sha256}.jpg`,
     originalUrl: BGS_ORIGINAL_URLS[id], sha256, fetchedAt: null, checkedAt: '2031-01-02T08:00:00Z', nextCheckAt: '2031-01-03T08:00:00Z',
-    cacheState: 'cached', error: null, observedPeriod: { label: '17/03/2024', date: '2024-03-17', year: 2024, basis: 'image_verified_by_sha256' },
+    cacheState: 'cached', error: null, observedPeriod: { label: '17/03/2024', date: '2024-03-17', year: 2024, basis: 'date_read_from_image' },
     credit: 'British Geological Survey © UKRI 2024',
   };
 }
@@ -42,7 +42,7 @@ test('overview simultaneously presents two verified BGS images and panoramic Tom
     assert.equal(src, data.channels[id].imageUrl);
     assert.equal(link, src);
     assert.ok(figure.includes(`href="${BGS_ORIGINAL_URLS[id]}"`));
-    assert.match(figure, /Cópia arquivada verificada — 17\/03\/2024/);
+    assert.match(figure, /Imagem de 17\/03\/2024/);
     assert.match(figure, /object-contain/);
   }
   assert.match(html, /British Geological Survey © UKRI 2024/);
@@ -51,8 +51,8 @@ test('overview simultaneously presents two verified BGS images and panoramic Tom
   assert.match(tomsk, /src="\/api\/spectrogram\/tomsk\?t=123"/);
   assert.match(tomsk, /object-contain/);
   assert.match(html, /<dialog[^>]*aria-label="Ampliação do espectrograma Tomsk \/ SOS-70"/);
-  assert.match(html, /Novas imagens dependem de verificação humana/);
-  assert.match(html, /As imagens BGS não alimentam as frequências derivadas/);
+  assert.match(html, /buscada automaticamente depois da publicação/);
+  assert.match(html, /As frequências F1 a F3 vêm de Tomsk, não do BGS/);
   assert.match(html, /fonte BGS podem mostrar outro período/);
   assert.doesNotMatch(html, /object-cover|filter:|clip-path|2031|00:00|imagem de ontem|transmissão em tempo real/);
 });
@@ -67,12 +67,12 @@ test('overview retains verification gates and independent channel/source failure
     assert.match(html, /src="\/api\/spectrogram\/tomsk/);
   }
   const failedImage = render({ status: 'ready', metadata: metadata() }, { north: 'error', east: 'loaded' });
-  assert.match(failedImage, /Falha ao carregar esta imagem/);
+  assert.doesNotMatch(failedImage, /BGS · Norte|Falha/, 'a channel without an image leaves the page');
   assert.match(failedImage, /src="\/api\/bgs\/spectrograms\/east\//);
   assert.match(failedImage, /17\/03\/2024/);
   assert.match(failedImage, /British Geological Survey © UKRI 2024/);
   const bgsFailure = render({ status: 'error' });
-  assert.match(bgsFailure, /Falha ao consultar BGS/);
+  assert.doesNotMatch(bgsFailure, /BGS · Norte|BGS · Leste|Falha/);
   assert.match(bgsFailure, /src="\/api\/spectrogram\/tomsk/);
   const tomskFailure = render({ status: 'ready', metadata: metadata() }, undefined, true);
   assert.match(tomskFailure, /Tomsk temporariamente indisponível/);
@@ -81,19 +81,15 @@ test('overview retains verification gates and independent channel/source failure
   assert.doesNotMatch(tomskFailure, /src="\/api\/spectrogram\/tomsk/);
 });
 
-test('overview distinguishes unverified new material from consultation failure while retaining a verified archive', () => {
-  for (const error of ['material_unverified', 'upstream_timeout']) {
+test('a late image keeps the previous one with its date, without warnings', () => {
+  for (const error of ['not_published_yet', 'upstream_timeout']) {
     const data = metadata();
     data.channels.north.error = error;
     const html = render({ status: 'ready', metadata: data });
-    assert.match(html, /Cópia arquivada verificada — 17\/03\/2024/);
-    assert.match(html, /Cópia verificada disponível/);
-    assert.match(html, error === 'material_unverified' ? /Material novo aguarda verificação/ : /Falha na consulta à origem/);
+    assert.match(html, /Imagem de 17\/03\/2024/);
     assert.match(html, /src="\/api\/bgs\/spectrograms\/north\//);
+    assert.doesNotMatch(html, /aguarda|Falha|verificad/);
   }
-  const missing = metadata();
-  Object.assign(missing.channels.north, { available: false, error: 'material_unverified', imageUrl: null, sha256: null, observedPeriod: null, credit: null });
-  assert.match(render({ status: 'ready', metadata: missing }), /Novo material BGS aguardando verificação/);
 });
 
 test('Tomsk snapshot preserves the selected proxy response bytes even when the source changes', async () => {

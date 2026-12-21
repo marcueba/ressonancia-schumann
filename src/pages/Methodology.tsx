@@ -19,7 +19,7 @@ export function Methodology() {
         <Card className="p-6">
           <div className="space-y-4 text-sm text-text-muted">
             <p>
-              Os valores das frequências F1, F2 e F3 atualmente apresentados neste projeto <strong>não são medições instrumentais realizadas diretamente por nosso sistema</strong>. Eles são valores <em>derivados de espectrograma</em> fornecidos por uma fonte secundária externa.
+              As frequências F1, F2 e F3 são medidas pela estação de Tomsk, na Rússia (<strong>Tomsk State University, SOS-70</strong>), que publica o resultado em um gráfico com um ponto a cada 15 minutos. Este projeto <strong>não faz medição própria</strong>: ele lê esse gráfico automaticamente.
             </p>
             <p>
               F1, F2 e F3 representam as frequências observadas dos três primeiros modos da Ressonância de Schumann na cavidade Terra-Ionosfera. É importante ressaltar que os valores de F1 (~7.8Hz), F2 (~14Hz) e F3 (~20Hz) não são constantes universais fixas; eles sofrem pequenas variações naturais observáveis continuamente.
@@ -27,17 +27,16 @@ export function Methodology() {
             <div className="p-4 bg-surface-hover/50 border border-border rounded-md mt-4">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-text-main mb-3">Cadeia Real de Proveniência</h3>
               <ol className="list-decimal list-inside space-y-2 ml-1 text-text-muted">
-                <li><span className="font-medium text-text-main">Tomsk (SOSRFF):</span> Observação original do campo ELF (<a href="http://sosrff.tsu.ru/" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Space Observing System, Universidade de Tomsk</a>).</li>
-                <li><span className="font-medium text-text-main">Representação em Espectrograma:</span> Dados transformados visualmente pela fonte russa.</li>
-                <li><span className="font-medium text-text-main">Fonte Secundária:</span> Extração automatizada e processamento da imagem em formato JSON (Dataset JSON — Ressonância Schumann Hoje).</li>
-                <li><span className="font-medium text-text-main">Collector (Nosso Backend):</span> Captura pontual e tratamento contra anomalias.</li>
+                <li><span className="font-medium text-text-main">Medição:</span> campo ELF registrado e analisado pela estação de Tomsk (<a href="https://sos70.ru/" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Space Observing System, SOS-70</a>).</li>
+                <li><span className="font-medium text-text-main">Publicação:</span> a estação desenha F1 a F4 em um gráfico de três dias, com as escalas e as datas impressas.</li>
+                <li><span className="font-medium text-text-main">Leitura:</span> o site lê a escala, as datas e a posição de cada linha. Se algo não puder ser lido com segurança, o valor não é gravado nem mostrado.</li>
                 <li><span className="font-medium text-text-main">Supabase:</span> Armazenamento em banco de dados estruturado com validação de timestamps unívocos.</li>
                 <li><span className="font-medium text-text-main">Interface:</span> Gráficos e painéis apresentados neste observatório.</li>
               </ol>
             </div>
             
             <div className="p-4 mt-4 text-sm text-text-muted bg-surface-hover/30 rounded-md border border-border">
-              <span className="font-medium text-text-main">Fonte dos dados derivados:</span> <a href="https://ressonanciaschumannhoje.com" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Ressonância Schumann Hoje</a>, a partir do espectrograma público do Space Observing System (SOS-70), Universidade Estatal de Tomsk.
+              <span className="font-medium text-text-main">Precisão da leitura:</span> comparada com o arquivo numérico oficial da estação de 28/03/2026, a diferença média foi de 0,01 Hz. O horário vem do eixo do gráfico (hora de Tomsk, UTC+7, convertida para UTC). As leituras feitas até dezembro de 2026 vieram de um serviço externo, a partir da mesma estação, e têm horário estimado.
             </div>
             <p className="text-xs mt-2 italic">
               A arquitetura atual permite futuramente incorporar séries temporais ELF instrumentais brutas e processamento próprio (Evolução Metodológica).
@@ -105,8 +104,8 @@ export function Methodology() {
         <h2 className="text-xl font-medium tracking-wide text-text-main border-b border-border pb-2">Limitações do Sistema</h2>
         <Card className="p-6">
           <ul className="list-disc list-inside space-y-2 text-sm text-text-muted">
-            <li><strong>Dependência Externa:</strong> O sistema depende do funcionamento ativo da fonte externa em Tomsk e das APIs processadoras secundárias.</li>
-            <li><strong>Dados Derivados:</strong> As frequências exibidas resultam do processamento computacional da imagem de um espectrograma em vez de processamento matemático de uma série temporal ELF bruta.</li>
+            <li><strong>Dependência Externa:</strong> As frequências dependem do funcionamento da estação de Tomsk e da publicação do seu gráfico.</li>
+            <li><strong>Leitura de gráfico:</strong> As frequências são lidas no gráfico publicado pela estação, e não calculadas por nós a partir de uma série temporal ELF bruta.</li>
             <li><strong>Apresentação do Espectrograma:</strong> A imagem do espectrograma exibida na aplicação é apresentada apenas como <em>referência visual da fonte de origem</em>. Nosso observatório <strong>não converte suas cores em amplitude física, "energia" ou "poder" (Power Index)</strong>, mantendo assim um rigor conservador que evita interpretações pseudo-científicas das anomalias de cor.</li>
             <li><strong>Lacunas Instrumentais:</strong> Os dados armazenados neste momento não dispõem de aferição de Amplitude validadas nem de Largura da Ressonância (Q-factor).</li>
             <li><strong>Falta de Orientação do Campo:</strong> Os dados atualmente disponíveis no observatório não preservam informação separada das orientações NS/EW.</li>

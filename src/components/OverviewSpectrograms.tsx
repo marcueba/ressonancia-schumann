@@ -52,8 +52,10 @@ export function OverviewSpectrogramsView({ state, imageStates = {}, onImageLoad,
         const channel = state.status === 'ready' ? state.metadata.channels[id] : null;
         const verified = channel && isVerifiedBgsImage(id, channel);
         const imageState = imageStates[id] ?? 'loading';
+        // Without an image there is nothing to show for this channel.
+        if (state.status !== 'loading' && (!verified || imageState === 'error')) return null;
         return <figure key={id} className="min-w-0 space-y-1.5" data-overview-channel={id}>
-          {verified && imageState !== 'error' ? <a href={channel.imageUrl!} target="_blank" rel="noopener noreferrer"
+          {verified ? <a href={channel.imageUrl!} target="_blank" rel="noopener noreferrer"
             aria-label={`Ampliar esta imagem — ${LABELS[id]}, ${channel.observedPeriod!.label}`}
             className={`block min-w-0 rounded text-text-main ${FOCUS}`}>
             <span className="mb-1.5 flex items-center justify-between gap-2 text-sm font-medium">{LABELS[id]}<Maximize2 className="h-3.5 w-3.5 shrink-0 text-text-muted" aria-hidden="true" /></span>
@@ -64,16 +66,13 @@ export function OverviewSpectrogramsView({ state, imageStates = {}, onImageLoad,
             </span>
           </a> : <>
             <p className="text-sm font-medium text-text-main">{LABELS[id]}</p>
-            <div data-overview-frame className={`${FRAME_STATUS} text-text-muted`} role={state.status === 'error' || imageState === 'error' ? 'alert' : 'status'}>
-              {state.status === 'loading' ? 'Consultando imagem BGS…' : state.status === 'error' ? 'Falha ao consultar BGS.' : imageState === 'error' ? 'Falha ao carregar esta imagem.' : channel?.error === 'material_unverified' ? 'Novo material BGS aguardando verificação.' : 'Imagem verificada indisponível.'}
-            </div>
+            <div data-overview-frame className={`${FRAME_STATUS} text-text-muted`} role="status">Consultando imagem BGS…</div>
           </>}
           <figcaption className="space-y-1 text-xs leading-snug text-text-muted">
             {verified && <p data-bgs-image-origin={channel.imageOrigin}>
-              {channel.imageOrigin === 'archive' ? `Cópia arquivada verificada — ${shortPeriod(channel.observedPeriod!)}` : `${shortPeriod(channel.observedPeriod!)} · Verificada`}
+              Imagem de {shortPeriod(channel.observedPeriod!)}
             </p>}
             {verified && imageState === 'loading' && <p role="status">Carregando imagem…</p>}
-            {verified && channel.error && <p role="status" className="text-amber-300">{channel.error === 'material_unverified' ? 'Material novo aguarda verificação.' : 'Falha na consulta à origem.'} Cópia verificada disponível.</p>}
             {verified && channel.observedPeriod!.note && <p className="text-amber-300">{channel.observedPeriod!.note}</p>}
             <a href={BGS_ORIGINAL_URLS[id]} target="_blank" rel="noopener noreferrer" aria-label={`Ver imagem na fonte BGS — ${id === 'north' ? 'Norte' : 'Leste'}`}
               className={`inline-block text-primary underline decoration-primary/40 underline-offset-2 ${FOCUS}`}>Ver imagem na fonte BGS</a>
@@ -89,7 +88,7 @@ export function OverviewSpectrogramsView({ state, imageStates = {}, onImageLoad,
       </div>
       <details>
         <summary className={`w-fit cursor-pointer rounded text-primary ${FOCUS}`}>Fontes e condições de uso</summary>
-        <p className="mt-1">BGS: uso não comercial autorizado. <a href={BGS_SOURCE_PAGE_URL} target="_blank" rel="noopener noreferrer" className={`underline ${FOCUS}`}>Fonte instrumental oficial</a>. Os links da fonte BGS podem mostrar outro período. Novas imagens dependem de verificação humana. As imagens BGS não alimentam as frequências derivadas.</p>
+        <p className="mt-1">BGS: uso não comercial autorizado. <a href={BGS_SOURCE_PAGE_URL} target="_blank" rel="noopener noreferrer" className={`underline ${FOCUS}`}>Fonte instrumental oficial</a>. Os links da fonte BGS podem mostrar outro período. A imagem do dia é buscada automaticamente depois da publicação. As frequências F1 a F3 vêm de Tomsk, não do BGS.</p>
       </details>
     </div>
   </div>;

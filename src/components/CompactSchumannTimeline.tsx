@@ -5,6 +5,7 @@ import { isSchumannFrequency } from '../../shared/schumann';
 import { formatObservationTime } from '../utils/observationTime';
 import { formatSeriesInterval, seriesTime } from '../utils/chartSeries';
 import { SCHUMANN_MODES, modeDot } from './schumannModes';
+import { sourceLabel } from '../utils/schumannState';
 
 interface CompactSchumannTimelineProps {
   data: HistoricalDataPoint[];
@@ -55,9 +56,8 @@ export function CompactSchumannTimeline({ data, loading, error, range, onRangeCh
                 return active && point ? <div className="max-w-64 rounded-lg border border-border bg-surface p-3 text-xs shadow-xl">
                   {modes.map(mode => isSchumannFrequency(point[mode.key]) && <p key={mode.key} style={{ color: mode.color }}>{mode.label}: {point[mode.key].toFixed(2)} Hz</p>)}
                   <p className="mt-2 text-text-muted">{formatObservationTime(point.timestamp, 'UTC')}</p>
-                  <p className="mt-1 text-text-muted">Fonte: {point.sourceType || 'Não identificada'}</p>
+                  <p className="mt-1 text-text-muted">Fonte: {sourceLabel(point.sourceType)}</p>
                   {point.timestampIsEstimated && <p className="mt-1 text-amber-300">Horário estimado</p>}
-                  {point.derivedFromImage && <p className="mt-1 text-amber-300">Derivado de espectrograma</p>}
                 </div> : null;
               }} />
               {modes.map(mode => <Line key={mode.key} dataKey={mode.key} name={mode.label} stroke={mode.color} strokeWidth={0} dot={modeDot(mode.color, 3)} activeDot={{ r: 5 }} connectNulls={false} isAnimationActive={false} />)}
@@ -65,7 +65,7 @@ export function CompactSchumannTimeline({ data, loading, error, range, onRangeCh
           </ResponsiveContainer>
         </div>
       </>}
-    {!loading && !error && data.length > 0 && <p className="mt-2 text-[11px] leading-relaxed text-text-muted">{interval}{data.some(point => point.derivedFromImage) ? ' · Dados derivados de imagens' : ''}</p>}
+    {!loading && !error && data.length > 0 && <p className="mt-2 text-[11px] leading-relaxed text-text-muted">{interval} · Tomsk State University, SOS-70{data.some(point => point.sourceType === 'derived_spectrogram') && ' (parte das leituras veio de um serviço externo)'}</p>}
     <p className="mt-1 text-[11px] leading-relaxed text-text-muted">Pontos observados; ausências e lacunas preservadas.</p>
   </div>;
 }

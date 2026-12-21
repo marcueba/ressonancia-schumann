@@ -6,6 +6,7 @@ import { Card, CardTitle } from '../components/ui/Card';
 import { SchumannTimelineChart, Range } from '../components/SchumannTimelineChart';
 import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { historyRangeFromSearch, historyRecordsFromNavigation } from '../utils/historyNavigation';
+import { sourceLabel } from '../utils/schumannState';
 
 export function HistoryPage() {
   useSEO({ title: "Histórico da Ressonância Schumann | Frequências F1, F2 e F3", description: "Consulte o histórico observacional da Ressonância Schumann. Gráficos de variação temporal para as frequências F1, F2 e F3 nas últimas 24h, 7 dias ou mais.", path: "/historico" });
@@ -114,16 +115,16 @@ export function HistoryPage() {
                 <h4 className="text-xs font-semibold text-text-main mb-2 uppercase tracking-wide">Sobre estes dados</h4>
                 {hasDerived ? (
                   <p className="text-sm text-text-muted">
-                    Os registros atualmente disponíveis são derivados de espectrograma e não representam leitura instrumental direta realizada por este projeto.
+                    As frequências são medidas pela estação de Tomsk (Tomsk State University, SOS-70) e lidas automaticamente no gráfico que ela publica. As leituras feitas até dezembro de 2026 vieram de um serviço externo, a partir da mesma estação, com horário estimado.
                   </p>
                 ) : (
                   <p className="text-sm text-text-muted">
                     Os dados disponíveis consistem nas observações persistidas em banco até o momento.
                   </p>
                 )}
-                {data[0]?.sourceType && (
+                {data.length > 0 && data[data.length - 1].sourceType && (
                   <p className="text-xs text-text-muted mt-2 pt-2 border-t border-border">
-                    Fonte principal: {data[0].sourceType} {data[0].processor ? `(${data[0].processor})` : ''}
+                    Fonte: {sourceLabel(data[data.length - 1].sourceType)}
                   </p>
                 )}
               </div>

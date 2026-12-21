@@ -11,7 +11,7 @@
 export const FRESHNESS_LIMITS = Object.freeze({
   /** Newest stored measurement. The collector runs a few times a day. */
   historicoHoras: 12,
-  /** Last update of the Tomsk document, which normally refreshes every hour or two. */
+  /** Newest reading of the SOS-70 chart. F1 passes behind the logo for up to 2.5 h a day. */
   tomskHoras: 6,
   /** BGS publishes the previous day at about 10:15 UTC; before 11:00 UTC two days back is normal. */
   bgsPublicacaoUtcHora: 11,

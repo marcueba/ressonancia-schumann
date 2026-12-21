@@ -24,18 +24,17 @@ function solar(configure = () => {}) {
 }
 function numeric(overrides = {}) {
   const withFrequencies = overrides.availability !== 'unavailable';
-  const base = {available:withFrequencies, availability:'available', is_demo:false, source_type:'derived_spectrogram',
-    derived_from_image:true, is_primary_measurement:false, timestamp:null, collected_at:'2026-11-21T17:59:00Z',
-    source_updated_at:'2026-11-21T14:56:00-03:00', estimated_observation_at:withFrequencies ? '2026-11-21T17:36:00Z' : null};
+  const base = {available:withFrequencies, availability:'available', is_demo:false, source_type:'sos70_frequency_chart',
+    derived_from_image:true, is_primary_measurement:false, timestamp:withFrequencies ? '2026-11-21T17:30:00Z' : null, collected_at:'2026-11-21T17:59:00Z'};
   if (withFrequencies) {
-    Object.assign(base, {fundamental:{frequency:7.8}, mode2:{frequency:14}, mode3:{frequency:20}, mode4:{frequency:26},
-      mode5:{frequency:overrides.availability === 'partial' ? null : 32}});
+    Object.assign(base, {fundamental:{frequency:7.8}, mode2:{frequency:14},
+      mode3:{frequency:overrides.availability === 'partial' ? null : 20}});
   }
   return good({...base,...overrides});
 }
 function archive() {
   const channel = (name) => ({channel:name,imageOrigin:'archive',available:true,sha256:SHA,
-    imageUrl:'/api/bgs/spectrograms/'+name+'/'+SHA+'.jpg',observedPeriod:{date:'2026-11-14',basis:'image_verified_by_sha256'},
+    imageUrl:'/api/bgs/spectrograms/'+name+'/'+SHA+'.jpg',observedPeriod:{date:'2026-11-14',basis:'date_read_from_image'},
     credit:'British Geological Survey © UKRI 2026', checkedAt:null,nextCheckAt:null,fetchedAt:null,error:null});
   return good({channels:{north:channel('north'),east:channel('east')}});
 }
@@ -113,31 +112,26 @@ test('an old catalogued flare is valid and no freshness SLA is inferred from the
   assert.equal(result['noaa-flares'].alertable,false);
 });
 
-test('Tomsk JSON keeps provider retrieval, publication and estimate distinct from an observation', () => {
+test('Tomsk readings carry the time of the chart; an old one is stale, not an outage', () => {
   const result = evaluate({current:numeric({availability:'partial'})})['tomsk-numeric'];
   assert.equal(result.condition,'partial');
   assert.equal(result.sourceQueriedAt,'2026-11-21T17:59:00.000Z');
-  assert.equal(result.sourceUpdatedAt,'2026-11-21T17:56:00.000Z');
-  assert.equal(result.estimatedObservationAt,'2026-11-21T17:36:00.000Z');
-  assert.equal(result.observedAt,null);
+  assert.equal(result.observedAt,'2026-11-21T17:30:00.000Z');
   assert.equal(result.alertable,false);
-  const historical = evaluate({current:numeric({is_historical:true})})['tomsk-numeric'];
-  assert.equal(historical.condition,'stale');
-  assert.equal(historical.observedAt,null);
-  assert.equal(historical.alertable,false);
+  assert.equal(evaluate({current:numeric()})['tomsk-numeric'].condition,'ok');
+  const old = evaluate({current:numeric({timestamp:'2026-11-20T12:00:00Z'})})['tomsk-numeric'];
+  assert.equal(old.condition,'stale');
+  assert.equal(old.alertable,false);
 });
 
-test('a Tomsk 200 does not mask source unavailability or establish a new observation', () => {
-  const result = evaluate({current:numeric({available:false,availability:'unavailable',availability_reason:'source_unavailable'})})['tomsk-numeric'];
-  assert.equal(result.condition,'source_unavailable');
-  assert.equal(result.lastValidReceivedAt,undefined);
-  assert.equal(result.alertable,true);
+test('a Tomsk 200 without readings is not a new observation, and a reading needs its time and origin', () => {
   const withoutModes = evaluate({current:numeric({availability:'unavailable',availability_reason:'no_valid_frequencies'})})['tomsk-numeric'];
   assert.equal(withoutModes.condition,'observation_unknown');
   assert.equal(withoutModes.routeHealthy,true);
   assert.equal(withoutModes.lastValidReceivedAt,undefined);
   assert.equal(withoutModes.alertable,false);
-  assert.equal(evaluate({current:numeric({timestamp:'2026-11-21T12:00:00Z'})})['tomsk-numeric'].reason,'invalid_tomsk_numeric_provenance');
+  assert.equal(evaluate({current:numeric({timestamp:null})})['tomsk-numeric'].reason,'invalid_tomsk_numeric_payload');
+  assert.equal(evaluate({current:numeric({source_type:'derived_spectrogram'})})['tomsk-numeric'].reason,'invalid_tomsk_numeric_provenance');
 });
 
 test('known harmonics without a fundamental are a legitimate partial Tomsk response', () => {
@@ -182,11 +176,13 @@ test('BGS archive never ages into a provider outage but invalid archive flags a 
     assert.equal(initial[id].alertable,false);
     assert.equal(initial[id].sourceQueriedAt,null);
   }
-  bgs.data.channels.north.error='material_unverified';
+  bgs.data.channels.north.error='not_published_yet';
   const retained=evaluate({bgs})['bgs-north'];
   assert.equal(retained.condition,'archived');
-  assert.equal(retained.reason,'material_unverified_retained_archive');
+  assert.equal(retained.reason,'bundled_archive');
   assert.equal(retained.alertable,false);
+  bgs.data.channels.north.imageOrigin='remote';
+  assert.equal(evaluate({bgs})['bgs-north'].reason,'daily_image');
   bgs.data.channels.east.available=false;
   bgs.data.channels.east.error='archive_invalid';
   const corrupted=evaluate({bgs});

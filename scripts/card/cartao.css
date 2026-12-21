@@ -194,3 +194,10 @@ footer p { font-size: 20px; color: var(--muted); margin: 5px 0 0; }
 [data-format="vertical"][data-tomsk="image"] .bgs-channel { grid-template-rows: auto auto; }
 [data-format="vertical"][data-tomsk="image"] .tomsk img,
 [data-format="vertical"][data-tomsk="image"] .bgs-channel img { height: 296px; width: 100%; object-fit: contain; object-position: center; }
+
+.modes { display: flex; align-items: baseline; gap: 26px; margin: 8px 0 0; font-size: 27px; font-weight: 650; }
+.modes b { color: var(--cyan); }
+.modes time { margin-left: auto; color: var(--muted); font-size: 20px; font-weight: 500; }
+[data-format="og"] .modes { font-size: 17px; gap: 16px; margin-top: 3px; }
+[data-format="og"] .modes time { font-size: 14px; }
+[data-spectrograms] .metrics:has(> .metric:only-child) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }

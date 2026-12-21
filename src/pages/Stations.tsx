@@ -45,7 +45,7 @@ function UsedSourceCard({ definition, station }: { definition: StationDefinition
     <SourceHeading definition={definition} />
     <p className="mt-3 text-sm leading-relaxed text-text-muted">{bgs
       ? 'Espectrogramas diários dos canais Norte e Leste de Eskdalemuir. Observações independentes, não em tempo real.'
-      : 'Espectrograma ELF e parâmetros numéricos derivados por processamento externo. Os números não são medições instrumentais diretas realizadas por este projeto.'}</p>
+      : 'Espectrograma ELF e frequências F1, F2 e F3, medidas pela estação e lidas automaticamente no gráfico que ela publica (Tomsk State University, SOS-70).'}</p>
 
     <div className="mt-4 border-t border-border pt-3 text-sm" data-station-status aria-label={bgs ? 'Disponibilidade dos espectrogramas BGS' : 'Disponibilidade dos parâmetros numéricos'}>
       <p className={station?.status === 'query_failed' ? 'font-medium text-amber-300' : 'font-medium text-text-main'} role={station?.status === 'query_failed' ? 'alert' : undefined}>
@@ -54,11 +54,8 @@ function UsedSourceCard({ definition, station }: { definition: StationDefinition
       {!bgs && station && <div className="mt-2 space-y-1.5 text-xs leading-relaxed text-text-muted">
         <p>Imagem e valores consultados separadamente.</p>
         {station.numericAvailability === 'partial' && <p className="text-amber-300">Parâmetros numéricos parciais.</p>}
-        {station.isHistorical && <p>Registros históricos / últimos conhecidos informados pela fonte.</p>}
-        {station.lastUpdate && <p>Observação informada pela fonte: {formatObservationTime(station.lastUpdate, 'UTC')}</p>}
-        {station.estimatedObservationAt && <p>Leitura derivada estimada externamente: {formatObservationTime(station.estimatedObservationAt, 'UTC')}</p>}
-        {!station.lastUpdate && !station.estimatedObservationAt && <p>Horário da leitura não informado pela fonte.</p>}
-        {station.sourceUpdatedAt && <p>Documento da fonte atualizado em {formatObservationTime(station.sourceUpdatedAt, 'UTC')}</p>}
+        {station.isHistorical && <p>A última leitura tem mais de 24 horas.</p>}
+        {station.lastUpdate && <p>Leitura mais recente: {formatObservationTime(station.lastUpdate, 'UTC')}</p>}
       </div>}
     </div>
 
@@ -67,17 +64,14 @@ function UsedSourceCard({ definition, station }: { definition: StationDefinition
         const image = station.visual!.channels[channel];
         const verified = isVerifiedBgsImage(channel, image);
         const label = channel === 'north' ? 'Norte' : 'Leste';
+        if (!verified) return null;
         return <div key={channel} className="min-w-0 space-y-1.5 rounded-lg border border-border p-3" data-station-channel={channel}>
           <p className="text-sm font-medium">Canal {label}</p>
-          <p>{verified ? 'Imagem verificada disponível' : 'Sem imagem verificada disponível'}</p>
           {verified && <>
-            <p>{image.imageOrigin === 'archive' ? 'Cópia arquivada verificada' : 'Imagem verificada'} — {image.observedPeriod!.label}</p>
+            <p>Imagem de {image.observedPeriod!.date.split('-').reverse().join('/')}</p>
             <p className="text-text-muted">{image.credit}</p>
-            <a className={SOURCE_LINK} href={image.imageUrl!} target="_blank" rel="noopener noreferrer" aria-label={`Ampliar imagem verificada BGS — Canal ${label}`}>Ampliar {label}</a>
+            <a className={SOURCE_LINK} href={image.imageUrl!} target="_blank" rel="noopener noreferrer" aria-label={`Ampliar imagem BGS — Canal ${label}`}>Ampliar {label}</a>
           </>}
-          {image.error && <p className="text-amber-300">{image.error === 'material_unverified'
-            ? 'Novo material aguarda verificação.'
-            : 'A consulta remota não forneceu uma atualização válida.'}{verified ? ' A cópia verificada permanece disponível.' : ''}</p>}
         </div>;
       })}
     </div>}
