@@ -10,6 +10,7 @@ import { noaaProvider } from "./server/providers/NoaaProvider";
 import { installStaticPages } from "./server/services/static-pages";
 import { installCardPages } from "./server/services/card-pages";
 import { createDailyCards } from "./server/services/daily-cards";
+import { createDailyDispatch } from "./server/services/daily-dispatch";
 import { sendHealth } from './server/services/healthz.mjs';
 import { createFreshnessMonitor } from './server/services/freshness.mjs';
 import { getERIState } from "./server/services/eri";
@@ -257,7 +258,8 @@ async function startServer() {
 
   app.get("/sitemap.xml", createSitemapHandler());
 
-  installCardPages(app, path.join(process.cwd(), 'dist', 'card-archive'), createDailyCards());
+  const dailyCards = createDailyCards();
+  installCardPages(app, path.join(process.cwd(), 'dist', 'card-archive'), dailyCards);
 
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
@@ -272,6 +274,8 @@ async function startServer() {
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on port ${PORT}`);
+    // Coletor e cartão na hora certa; sem GITHUB_DISPATCH_TOKEN, não faz nada.
+    createDailyDispatch({ cardExists: dailyCards.exists }).start();
   });
 }
 
