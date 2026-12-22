@@ -21,4 +21,4 @@ O site deixa de mostrar em até cinco minutos. Quem já abriu a imagem pode vê-
 
 ## Envio
 
-Um dia já publicado não é trocado. Em `card-daily.yml`, a execução manual só publica na `main` e com a opção `publicar` marcada. Nos outros casos é teste: gera o cartão e os três JPEG, guarda tudo como artefato e não usa o Supabase. A agenda está desligada.
+Um dia já publicado não é trocado. Em `card-daily.yml`, a execução manual só publica na `main` e com a opção `publicar` marcada. Nos outros casos é teste: gera o cartão e os três JPEG, guarda tudo como artefato e não usa o Supabase. O disparo diário vem do servidor do site, que só tem o token do GitHub, nunca a chave de serviço: veja [cartao-diario.md](cartao-diario.md). A agenda de reserva, às 14h30 UTC, está ligada.

@@ -22,9 +22,29 @@ Um valor que falta sai do cartão. Resultado no `report.json`:
 | `waiting` | falta a imagem do BGS ou a leitura de Tomsk do dia; tentar mais tarde | 3 |
 | `blocked` | erro a investigar; nada foi gerado | 2 |
 
-## Agenda
+## Disparo diário
 
-`.github/workflows/card-daily.yml` está pronto e **desligado**. Horário previsto: 11h30 UTC (8h30 em Brasília), com novas tentativas a cada 15 minutos por duas horas. Para ligar, é preciso autorização do responsável e tirar o comentário das linhas `schedule`. O workflow guarda o cartão por 14 dias como artefato do GitHub e, na agenda ou com a opção `publicar`, envia-o ao Supabase: veja [cartao-supabase.md](cartao-supabase.md).
+Quem dispara o coletor e o cartão é o servidor do site, em `server/services/daily-dispatch.ts`, pelo `workflow_dispatch` do GitHub. A agenda do GitHub atrasa horas; o disparo começa em segundos.
+
+| Hora (UTC) | O que faz |
+| --- | --- |
+| 11h00 | dispara `schumann-cron.yml`, para o cartão ter leitura de Tomsk com menos de 6 horas |
+| 11h30 | dispara `card-daily.yml` com `publicar`; o workflow espera o material do dia por até 2 horas |
+| 13h45 | confere, com a chave anon, se o cartão do dia está publicado; se não estiver e nada do cartão estiver rodando, dispara mais uma vez |
+
+- **Sem disparo duplo:** antes de disparar, o servidor pergunta ao GitHub se já há execução desde o horário. Isso cobre reinício do servidor e mais de uma instância, que esperam até 90 s aleatórios antes de perguntar. Se mesmo assim sair um disparo a mais, o GitHub enfileira as execuções e o envio recusa um segundo cartão na mesma data.
+- **Servidor reiniciado depois do horário:** roda na hora o que ficou para trás, até 25 min depois para o coletor e até 2 h depois para o cartão e a conferência.
+- **Falha no pedido ao GitHub:** novas tentativas em 2 e 5 minutos; depois, `DISPARO FALHOU` no log do Render. A conferência das 13h45 é a segunda chance do dia.
+- **Avisos:** o GitHub manda e-mail ao dono do token quando uma execução disparada falha. Uma falha só do Render (o pedido nem chega ao GitHub) aparece só no log; a reserva abaixo cobre esse caso.
+- **Token:** `GITHUB_DISPATCH_TOKEN`, só nas variáveis do Render. Sem ele o site funciona normal e não dispara. Ele nunca é registrado em log.
+
+A agenda própria de `card-daily.yml`, às 14h30 UTC, é a **reserva**, ligada desde 22/12/2026. Ela primeiro abre `/cartao/AAAA-MM-DD` do dia no site e, se a página existir, termina sem gerar nada.
+
+O workflow guarda o cartão por 14 dias como artefato do GitHub e, na agenda ou com a opção `publicar`, envia-o ao Supabase: veja [cartao-supabase.md](cartao-supabase.md).
+
+### Dia sem material novo
+
+Sem a imagem do BGS do dia anterior ou sem leitura de Tomsk recente, o workflow tenta a cada 15 minutos por 2 horas e então falha: não há cartão nesse dia, e o GitHub avisa por e-mail. O site segue mostrando o último cartão em `/cartao`; `/cartoes` fica sem aquele dia. Se nada mudou desde a última edição, termina sem cartão e sem erro.
 
 ## Créditos
 

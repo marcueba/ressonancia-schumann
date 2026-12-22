@@ -53,6 +53,17 @@ export function createDailyCards({ clientFactory = createClient, env = process.e
       const query = published('card_date,thumb_path').order('card_date', { ascending: false }).limit(cardsPerPage + 1);
       return (before ? query.lt('card_date', before) : query) as any;
     }),
+    /** Sem cache, para o disparo diário: true, false, ou null se o banco não respondeu. */
+    exists: async (date: string): Promise<boolean | null> => {
+      if (!client) return null;
+      try {
+        const { data, error } = await published('card_date').eq('card_date', date).maybeSingle();
+        if (error) throw error;
+        return Boolean(data);
+      } catch {
+        return null;
+      }
+    },
     /** Só chamar com um caminho vindo de um cartão publicado. */
     image: async (path: string): Promise<Buffer | null> => {
       if (!client) return null;

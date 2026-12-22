@@ -166,3 +166,16 @@ test('sem cartão do dia, nada é enviado', async t => {
   assert.deepEqual(await publishCard({ archive, date: '2026-12-21', client }), { state: 'no_card', date: '2026-12-21' });
   assert.deepEqual(state.log, []);
 });
+
+test('conferência do disparo diário: sem cache, só cartões publicados, null se o banco falhar', async () => {
+  const { state, client } = memory();
+  const cards = createDailyCards({ clientFactory: (() => client) as any, env: env as any });
+  assert.equal(await cards.exists('2026-12-22'), false);
+  state.rows.push({ card_date: '2026-12-22', published: true });
+  assert.equal(await cards.exists('2026-12-22'), true, 'sem esperar o cache de 5 minutos');
+  state.rows[0].published = false;
+  assert.equal(await cards.exists('2026-12-22'), false);
+  state.down = true;
+  assert.equal(await cards.exists('2026-12-22'), null);
+  assert.equal(await createDailyCards({ env: {} as any }).exists('2026-12-22'), null);
+});

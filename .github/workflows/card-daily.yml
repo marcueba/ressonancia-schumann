@@ -1,7 +1,9 @@
 name: Cartão diário
 
-# A agenda está DESLIGADA. Para ligar, com autorização do Marcus, tire o "# " das duas linhas abaixo.
-# 11h30 UTC = 8h30 em Brasília: depois da imagem do BGS (cerca de 10h15 UTC) e de uma leitura de Tomsk.
+# Quem dispara o cartão todo dia é o servidor do site (server/services/daily-dispatch.ts):
+# 11h30 UTC (8h30 em Brasília), com nova tentativa às 13h45 UTC se o cartão do dia não saiu.
+# A agenda abaixo é a RESERVA, às 14h30 UTC, ligada em 22/12/2026 com autorização do Marcus.
+# Se o cartão do dia já estiver no site, ela não faz nada.
 on:
   workflow_dispatch:
     inputs:
@@ -9,8 +11,8 @@ on:
         description: Publicar o cartão no site (só na main; sem marcar, é teste)
         type: boolean
         default: false
-  # schedule:
-  #   - cron: '30 11 * * *'
+  schedule:
+    - cron: '30 14 * * *'
 
 permissions:
   contents: read
@@ -20,7 +22,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Só na reserva agendada: o cartão do dia já saiu pelo disparo do site?
+  conferir:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      publicado: ${{ steps.site.outputs.publicado }}
+    steps:
+      - id: site
+        run: |
+          dia=$(TZ=America/Sao_Paulo date +%F)
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "https://ressonanciaschumann.com/cartao/$dia" || true)
+          if [ "$code" = 200 ]; then
+            echo "O cartão de $dia já está no site: a reserva não faz nada."
+            echo "publicado=true" >> "$GITHUB_OUTPUT"
+          fi
+
   prepare:
+    needs: conferir
+    # Roda quando a conferência foi pulada (disparo manual ou do site) ou não achou o cartão.
+    if: ${{ !cancelled() && needs.conferir.outputs.publicado != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
