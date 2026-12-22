@@ -38,7 +38,7 @@ Quem dispara o coletor e o cartão é o servidor do site, em `server/services/da
 - **Avisos:** o GitHub manda e-mail ao dono do token quando uma execução disparada falha. Uma falha só do Render (o pedido nem chega ao GitHub) aparece só no log; a reserva abaixo cobre esse caso.
 - **Token:** `GITHUB_DISPATCH_TOKEN`, só nas variáveis do Render. Sem ele o site funciona normal e não dispara. Ele nunca é registrado em log.
 
-A agenda própria de `card-daily.yml`, às 14h30 UTC, é a **reserva** e está **desligada**. Ligada, ela primeiro abre `/cartao/AAAA-MM-DD` do dia no site e, se a página existir, termina sem gerar nada. Para ligar, é preciso autorização do responsável e tirar o comentário das linhas `schedule`.
+A agenda própria de `card-daily.yml`, às 14h30 UTC, é a **reserva**, ligada desde 22/12/2026. Ela primeiro abre `/cartao/AAAA-MM-DD` do dia no site e, se a página existir, termina sem gerar nada.
 
 O workflow guarda o cartão por 14 dias como artefato do GitHub e, na agenda ou com a opção `publicar`, envia-o ao Supabase: veja [cartao-supabase.md](cartao-supabase.md).
 

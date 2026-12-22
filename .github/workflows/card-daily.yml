@@ -2,8 +2,8 @@ name: Cartão diário
 
 # Quem dispara o cartão todo dia é o servidor do site (server/services/daily-dispatch.ts):
 # 11h30 UTC (8h30 em Brasília), com nova tentativa às 13h45 UTC se o cartão do dia não saiu.
-# A agenda abaixo é a RESERVA, às 14h30 UTC, e está DESLIGADA. Para ligar, com autorização
-# do Marcus, tire o "# " das duas linhas. Se o cartão do dia já estiver no site, ela não faz nada.
+# A agenda abaixo é a RESERVA, às 14h30 UTC, ligada em 22/12/2026 com autorização do Marcus.
+# Se o cartão do dia já estiver no site, ela não faz nada.
 on:
   workflow_dispatch:
     inputs:
@@ -11,8 +11,8 @@ on:
         description: Publicar o cartão no site (só na main; sem marcar, é teste)
         type: boolean
         default: false
-  # schedule:
-  #   - cron: '30 14 * * *'
+  schedule:
+    - cron: '30 14 * * *'
 
 permissions:
   contents: read
